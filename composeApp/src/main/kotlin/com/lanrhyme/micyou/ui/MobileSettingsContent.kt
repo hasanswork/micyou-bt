@@ -398,34 +398,6 @@ private fun LazyListScope.generalSettingsItems(
             )
         }
 
-        items.add { isFirst, isLast ->
-            ExpressiveSettingsSwitchItem(
-                headline = stringResource(R.string.autoCheckUpdateLabel),
-                supporting = stringResource(R.string.autoCheckUpdateDesc),
-                checked = state.autoCheckUpdate,
-                onCheckedChange = { viewModel.setAutoCheckUpdate(it) },
-                isFirst = isFirst,
-                isLast = isLast,
-                containerColor = containerColor,
-                hazeState = hazeState,
-                enableHaze = enableHaze
-            )
-        }
-
-        items.add { isFirst, isLast ->
-            ExpressiveSettingsSwitchItem(
-                headline = stringResource(R.string.mirrorDownloadLabel),
-                supporting = stringResource(R.string.mirrorDownloadDesc),
-                checked = state.useMirrorDownload,
-                onCheckedChange = { viewModel.setUseMirrorDownload(it) },
-                isFirst = isFirst,
-                isLast = isLast,
-                containerColor = containerColor,
-                hazeState = hazeState,
-                enableHaze = enableHaze
-            )
-        }
-
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items.forEachIndexed { index, item ->
                 item(index == 0, index == items.size - 1)
@@ -1136,7 +1108,7 @@ private fun LazyListScope.aboutSettingsItems(
             ExpressiveListItem(
                 isFirst = isFirst,
                 isLast = isLast,
-                onClick = { viewModel.checkUpdateManual() },
+                onClick = {}, // no update check: official updates would not include the headset source
                 containerColor = containerColor,
                 hazeState = hazeState,
                 enableHaze = enableHaze
@@ -1156,9 +1128,6 @@ private fun LazyListScope.aboutSettingsItems(
                             Spacer(Modifier.height(4.dp))
                             Text(getAppVersion(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }
-                    TextButton(onClick = { viewModel.checkUpdateManual() }) {
-                        Text(stringResource(R.string.checkUpdate))
                     }
                 }
             }

@@ -388,12 +388,12 @@
     <string name="sponsorsDisclaimer">Only showing personal sponsorships to the project creator LanRhyme on Aifadian.</string>
     <string name="sponsorsEmpty">No sponsors yet</string>
     <string name="sponsorsGoToAifadian">Sponsor</string>
-    <string name="app_name">MicYou</string>
+    <string name="app_name">MicYou BT</string>
     <string name="streaming_notification_title">MicYou Streaming</string>
     <string name="streaming_notification_text">Tap to disconnect</string>
     <string name="notification_idle_title">MicYou is on</string>
     <string name="notification_idle_text">Tap to manage</string>
-    <string name="qs_tile_label">MicYou</string>
+    <string name="qs_tile_label">MicYou BT</string>
     <string name="qs_toast_connecting">Connecting...</string>
     <string name="qs_toast_connected">Connected</string>
     <string name="qs_toast_failed">Connection failed</string>
@@ -415,4 +415,8 @@
     <string name="soundpadVolume">Volume</string>
     <string name="soundpadBack">Back</string>
     <string name="soundpadFolderCount">%1$d items</string>
+    <string name="audioSourceBluetoothHeadset">BLUETOOTH HEADSET</string>
+    <string name="errorBluetoothMicNotFound">No Bluetooth headset with a microphone is connected. Connect it in Android\'s Bluetooth settings and turn on \"Phone calls\" for it, then try again.</string>
+    <string name="errorBluetoothMicUnavailable">Android could not switch to the Bluetooth headset\'s microphone. Close other calling apps, reconnect the headset and try again.</string>
+    <string name="errorBluetoothMicLost">The Bluetooth headset\'s microphone was disconnected, so streaming stopped.</string>
 </resources>

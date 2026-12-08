@@ -500,6 +500,7 @@ class AudioEngine constructor() {
                     _state.value = StreamState.Connecting
                     val sessionJob = lifecycleScope.launch(start = CoroutineStart.LAZY) {
                     var recorder: AudioRecord? = null
+                    var bluetoothRouter: BluetoothMicRouter? = null
                     var sessionUdpSocket: DatagramSocket? = null
                     var sessionUdpAddress: InetSocketAddress? = null
                     var sessionNoiseSuppressor: NoiseSuppressor? = null
@@ -552,6 +553,15 @@ class AudioEngine constructor() {
                             throw IllegalStateException(msg)
                         }
 
+                        val sessionAudioSource = audioSource
+                        if (sessionAudioSource == AndroidAudioSource.BluetoothHeadset) {
+                            val context = checkNotNull(ContextHelper.getContext()) { "Application context unavailable" }
+                            // Assign before acquiring, so a failed or cancelled attempt is still released below
+                            val router = BluetoothMicRouter(context)
+                            bluetoothRouter = router
+                            router.acquire()
+                        }
+
                         try {
                             recorder = recorderOwnerGate.create(
                                 blockedMessage = { RECORDER_TEARDOWN_BLOCKED_ERROR },
@@ -563,8 +573,8 @@ class AudioEngine constructor() {
                                     }
                                 }
                             ) {
-                                val sourceId = audioSource.sourceId
-                                Logger.d("AudioEngine", "Initializing AudioRecord with source ${audioSource.name} (id=$sourceId)")
+                                val sourceId = sessionAudioSource.sourceId
+                                Logger.d("AudioEngine", "Initializing AudioRecord with source ${sessionAudioSource.name} (id=$sourceId)")
                                 try {
                                     AudioRecord(
                                         sourceId,
@@ -574,7 +584,8 @@ class AudioEngine constructor() {
                                         minBufSize * 3
                                     )
                                 } catch (e: Exception) {
-                                    Logger.w("AudioEngine", "${audioSource.name} failed, falling back to MIC: ${e.message}")
+                                    if (bluetoothRouter != null) throw e
+                                    Logger.w("AudioEngine", "${sessionAudioSource.name} failed, falling back to MIC: ${e.message}")
                                     AudioRecord(
                                         MediaRecorder.AudioSource.MIC,
                                         opusSampleRate,
@@ -729,6 +740,7 @@ class AudioEngine constructor() {
                         if (sessionRecorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                             throw IllegalStateException("Audio recorder failed to enter recording state")
                         }
+                        bluetoothRouter?.awaitRecorderRoute(sessionRecorder)
                         if (lifecycleGeneration != sessionGeneration || !desiredRunning) {
                             throw CancellationException("Audio session superseded while recording started")
                         }
@@ -864,12 +876,34 @@ class AudioEngine constructor() {
                         var fecGroupStartSeq = 0
                         sessionLastPingReceivedTime.set(SystemClock.elapsedRealtime())
                         var lastSuccessfulAudioRead = SystemClock.elapsedRealtime()
+                        var bluetoothCheckedAt = 0L
+                        var bluetoothHealthyAt = SystemClock.elapsedRealtime()
+                        var bluetoothAudioFrom = bluetoothHealthyAt + BluetoothMicRouter.SETTLE_MS
 
                         while (isActive) {
                             if (writerJob.isCancelled || writerJob.isCompleted) throw Exception("Writer job failed")
                             if (readerJob != null && (readerJob.isCancelled || readerJob.isCompleted)) throw Exception("Reader job failed - connection lost")
                             if (readerJob != null && SystemClock.elapsedRealtime() - sessionLastPingReceivedTime.get() > HEARTBEAT_TIMEOUT_MS) {
                                 throw Exception("Heartbeat timeout - server unreachable ($HEARTBEAT_TIMEOUT_MS ms)")
+                            }
+
+                            // If the headset drops out, Android silently moves the recorder to the phone
+                            // microphone. Send nothing until the headset is back, then give up.
+                            var bluetoothAudioReady = true
+                            bluetoothRouter?.let { router ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - bluetoothCheckedAt >= BluetoothMicRouter.CHECK_INTERVAL_MS) {
+                                    bluetoothCheckedAt = now
+                                    if (router.isCapturingFrom(sessionRecorder)) {
+                                        bluetoothHealthyAt = now
+                                    } else {
+                                        bluetoothAudioFrom = now + BluetoothMicRouter.SETTLE_MS
+                                        if (now - bluetoothHealthyAt > BluetoothMicRouter.LOST_TIMEOUT_MS) {
+                                            throw BluetoothMicException(getString(R.string.errorBluetoothMicLost))
+                                        }
+                                    }
+                                }
+                                bluetoothAudioReady = now >= bluetoothAudioFrom
                             }
 
                             var readBytes = 0
@@ -929,7 +963,7 @@ class AudioEngine constructor() {
                                 _audioLevels.value = levelData.rms
                                 _audioLevelData.value = levelData
 
-                                if (!_isMuted.value) {
+                                if (!_isMuted.value && bluetoothAudioReady) {
                                     // 把采集到的 PCM（8bit/16bit/float）统一转成 16-bit Short 并累积。
                                     val shortsIn = convertPcmToShort(audioData, resolvedAudioFormat.captureFormat, pcmShortBuf)
                                     var idx = 0
@@ -1051,6 +1085,7 @@ class AudioEngine constructor() {
                         channel.close()
                         val recorderToRelease = recorder
                         val recorderStopCompletion = stopAndReleaseRecorderAsync(recorderToRelease)
+                        bluetoothRouter?.release()
                         // Do not retain the recorder in this session coroutine while native stop runs.
                         recorder = null
                         // A new session must not race the native AudioRecord teardown. The stop

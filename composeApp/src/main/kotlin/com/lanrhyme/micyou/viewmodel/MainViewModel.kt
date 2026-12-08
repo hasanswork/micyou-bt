@@ -185,11 +185,6 @@ class MainViewModel : ViewModel() {
             }
         }
 
-        // Auto-check for updates
-        if (settings.getBoolean("auto_check_update", true)) {
-            updateViewModel.checkUpdateAuto()
-        }
-
         // Observe update check results for user feedback
         viewModelScope.launch {
             updateViewModel.checkResultFlow.collect { result ->

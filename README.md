@@ -1,3 +1,44 @@
+# MicYou BT
+
+A modified version of [MicYou 2.2.3](https://github.com/MicYou-Dev/MicYou) whose Android app can use a **Bluetooth headset's microphone**:
+
+Bluetooth headset → Android phone → Wi-Fi → Windows PC (as a normal microphone)
+
+## Setup
+
+Both files are on this repository's **Releases** page. The Windows installer is the official, unmodified MicYou 2.2.3 installer.
+
+**Windows PC**
+
+1. Run `MicYou-Win-2.2.3-installer.exe`. Let it install the *Steam Streaming Microphone* driver.
+2. In MicYou, choose **Wi-Fi** mode, select **Steam Streaming Microphone** as the output device, and start the server. Allow it through the firewall if Windows asks.
+
+**Android phone** (Android 7 or newer, on the same network)
+
+1. Connect the headset in Android's Bluetooth settings and turn on **Phone calls** for it.
+2. Install `MicYou-BT-Android-2.2.3-bt1.apk`. It installs beside the official MicYou app.
+3. In **Settings**, under the audio section, set **Audio Source** to **BLUETOOTH HEADSET**.
+4. Choose **Wi-Fi**, pick or enter the PC's IP address, and start.
+
+In Discord, Zoom or a recorder on the PC, choose **Steam Streaming Microphone** as the microphone.
+
+Headset microphones use Bluetooth's call link, so expect call quality, and expect music in the headphones to sound worse while streaming.
+
+## Changes from MicYou 2.2.3 (December 2026)
+
+- New **BLUETOOTH HEADSET** audio source (`BluetoothMicRouter.kt`, `AudioEngine.kt`, `AudioSource.kt`). It never falls back to the phone's microphone: audio is held back if the headset drops out, and streaming stops after about 3 seconds.
+- Added the `MODIFY_AUDIO_SETTINGS` permission, which that switch needs.
+- Separate app ID (`com.lanrhyme.micyou.bt`) and name.
+- Removed the in-app update check and the install-packages permission, since official updates would not include this change.
+- Removed the upstream GitHub Actions workflows.
+- Builds fetch libraries from Google and Maven Central directly instead of the Aliyun mirrors.
+
+MicYou is by [LanRhyme and contributors](https://github.com/MicYou-Dev/MicYou/graphs/contributors). This version keeps the same license, GPL-3.0 with the MicYou Plugin Exception (see [LICENSE](LICENSE)). This is not an official MicYou release.
+
+The original README follows.
+
+---
+
 <div align="center">
   
   <h1>MicYou</h1>

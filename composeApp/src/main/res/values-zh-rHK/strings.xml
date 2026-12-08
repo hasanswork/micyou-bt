@@ -388,12 +388,12 @@
     <string name="ipAllInterfaces">全部</string>
     <string name="ipAllInterfacesDesc">監聽所有網絡介面</string>
     
-    <string name="app_name">MicYou</string>
+    <string name="app_name">MicYou BT</string>
     <string name="streaming_notification_title">MicYou 傳輸緊</string>
     <string name="streaming_notification_text">撳掣斷開連線</string>
     <string name="notification_idle_title">MicYou 開咗</string>
     <string name="notification_idle_text">撳掣管理</string>
-    <string name="qs_tile_label">MicYou</string>
+    <string name="qs_tile_label">MicYou BT</string>
     <string name="qs_toast_connecting">連緊...</string>
     <string name="qs_toast_connected">連咗</string>
     <string name="qs_toast_failed">連唔到</string>

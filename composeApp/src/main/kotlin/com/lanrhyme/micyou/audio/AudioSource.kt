@@ -30,7 +30,9 @@ enum class AndroidAudioSource(@StringRes val labelRes: Int, val sourceId: Int) {
     // Use raw integer 9 for VOICE_PERFORMANCE to avoid NoClassDefFoundError on API < 29
     VoicePerformance(R.string.audioSourceVoicePerformance, 9),
     Camcorder(R.string.audioSourceCamcorder, MediaRecorder.AudioSource.CAMCORDER),
-    Unprocessed(R.string.audioSourceUnprocessed, MediaRecorder.AudioSource.UNPROCESSED)
+    Unprocessed(R.string.audioSourceUnprocessed, MediaRecorder.AudioSource.UNPROCESSED),
+    // Captured through BluetoothMicRouter; never falls back to the phone microphone
+    BluetoothHeadset(R.string.audioSourceBluetoothHeadset, MediaRecorder.AudioSource.VOICE_COMMUNICATION)
 }
 
 data class AudioSourceOption(
