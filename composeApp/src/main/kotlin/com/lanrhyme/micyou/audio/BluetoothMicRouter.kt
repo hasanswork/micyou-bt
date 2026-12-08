@@ -103,7 +103,7 @@ class BluetoothMicRouter(private val context: Context) {
         }
     }
 
-    private fun hasHeadset(): Boolean = when {
+    fun hasHeadset(): Boolean = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             manager.availableCommunicationDevices.any { isHeadset(it) }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ->

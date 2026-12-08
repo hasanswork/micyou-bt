@@ -15,6 +15,13 @@
 
 package com.lanrhyme.micyou.viewmodel
 
+import com.lanrhyme.micyou.util.Logger
+import com.lanrhyme.micyou.util.ContextHelper
+import com.lanrhyme.micyou.audio.BluetoothMicRouter
+import android.widget.Toast
+import android.content.Intent
+import android.content.ActivityNotFoundException
+import com.lanrhyme.micyou.audio.AndroidAudioSource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lanrhyme.micyou.theme.PaletteStyle
@@ -280,6 +287,26 @@ class MainViewModel : ViewModel() {
     fun setChannelCount(count: ChannelCount) = audioStreamViewModel.setChannelCount(count)
     fun setAudioFormat(format: AudioFormat) = audioStreamViewModel.setAudioFormat(format)
     fun setAndroidAudioSource(sourceName: String) = audioStreamViewModel.setAndroidAudioSource(sourceName)
+
+    /** Uses the phone's microphone, which leaves Bluetooth headphones in media quality. */
+    fun usePhoneMic() = setAndroidAudioSource(AndroidAudioSource.Mic.name)
+
+    /** Uses the headset's microphone, or opens Bluetooth settings if no headset is connected. */
+    fun useHeadsetMic() {
+        val context = ContextHelper.getContext() ?: return
+        if (BluetoothMicRouter(context).hasHeadset()) {
+            setAndroidAudioSource(AndroidAudioSource.BluetoothHeadset.name)
+            return
+        }
+        Toast.makeText(context, context.getString(R.string.connectHeadsetFirst), Toast.LENGTH_LONG).show()
+        try {
+            context.startActivity(
+                Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: ActivityNotFoundException) {
+            Logger.w("MainViewModel", "Bluetooth settings are unavailable: ${e.message}")
+        }
+    }
     fun setAutoConfig(enabled: Boolean) = audioStreamViewModel.setAutoConfig(enabled)
     fun dismissErrorDialog() = audioStreamViewModel.dismissErrorDialog()
     fun dismissUdpWarningDialog() = audioStreamViewModel.dismissUdpWarningDialog()

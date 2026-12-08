@@ -16,17 +16,18 @@ Both files are on this repository's **Releases** page. The Windows installer is 
 **Android phone** (Android 7 or newer, on the same network)
 
 1. Connect the headset in Android's Bluetooth settings and turn on **Phone calls** for it.
-2. Install `MicYou-BT-Android-2.2.3-bt1.apk`. It installs beside the official MicYou app.
-3. In **Settings**, under the audio section, set **Audio Source** to **BLUETOOTH HEADSET**.
+2. Install `MicYou-BT-Android-2.2.3-bt2.apk`. It installs beside the official MicYou app.
+3. On the main screen, tap **Headphone** to use the headset's microphone.
 4. Choose **Wi-Fi**, pick or enter the PC's IP address, and start.
 
 In Discord, Zoom or a recorder on the PC, choose **Steam Streaming Microphone** as the microphone.
 
-Headset microphones use Bluetooth's call link, so expect call quality, and expect music in the headphones to sound worse while streaming.
+Headset microphones use Bluetooth's call link, so expect call quality, and expect music in the headphones to sound worse while streaming. The buttons at the bottom of the main screen switch microphones: **Music** uses the phone's own microphone, which gives normal headphone sound back, and **Headphone** returns to the headset's microphone. The stream reconnects briefly each time.
 
 ## Changes from MicYou 2.2.3 (December 2026)
 
 - New **BLUETOOTH HEADSET** audio source (`BluetoothMicRouter.kt`, `AudioEngine.kt`, `AudioSource.kt`). It never falls back to the phone's microphone: audio is held back if the headset drops out, and streaming stops after about 3 seconds.
+- New **Headphone** and **Music** buttons on the main screen that switch between the headset's and the phone's microphone.
 - Added the `MODIFY_AUDIO_SETTINGS` permission, which that switch needs.
 - Separate app ID (`com.lanrhyme.micyou.bt`) and name.
 - Removed the in-app update check and the install-packages permission, since official updates would not include this change.

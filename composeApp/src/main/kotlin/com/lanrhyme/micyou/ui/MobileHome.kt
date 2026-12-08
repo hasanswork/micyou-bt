@@ -16,6 +16,9 @@
 package com.lanrhyme.micyou.ui
 
 import com.lanrhyme.micyou.R
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.lanrhyme.micyou.audio.AndroidAudioSource
+import androidx.compose.ui.semantics.Role
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColor
@@ -56,6 +59,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
@@ -65,11 +69,13 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wifi
@@ -811,6 +817,23 @@ private fun MobileBottomBar(
                     isMuted = state.isMuted,
                     onToggle = { viewModel.toggleMute() }
                 )
+                val usesHeadset = state.androidAudioSourceName == AndroidAudioSource.BluetoothHeadset.name
+                // A source change is only picked up outside the connecting phase
+                val canSwitchMic = state.streamState != StreamState.Connecting
+                MobileMicChoiceButton(
+                    icon = Icons.Rounded.Headphones,
+                    label = stringResource(R.string.headphoneModeLabel),
+                    selected = usesHeadset,
+                    enabled = canSwitchMic,
+                    onClick = { viewModel.useHeadsetMic() }
+                )
+                MobileMicChoiceButton(
+                    icon = Icons.Rounded.MusicNote,
+                    label = stringResource(R.string.musicModeLabel),
+                    selected = !usesHeadset,
+                    enabled = canSwitchMic,
+                    onClick = { viewModel.usePhoneMic() }
+                )
                 // 仅在桌面端确认存在 soundpad 插件（hello 有回包）后出现
                 if (soundPad.available) {
                     SoundPadToggleButton(
@@ -837,6 +860,60 @@ private fun MobileBottomBar(
                 color = dotColor,
                 modifier = Modifier.size(8.dp).scale(dotPulse)
             ) {}
+        }
+    }
+}
+
+/**
+ * One of two microphone choices. "Headphone" uses the Bluetooth headset's microphone. "Music" uses
+ * the phone's, so Bluetooth headphones leave their call link and play at full quality.
+ */
+@Composable
+private fun MobileMicChoiceButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHighest,
+        animationSpec = tween(200)
+    )
+    val contentColor by animateColorAsState(
+        targetValue = (if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.5f),
+        animationSpec = tween(200)
+    )
+
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = bgColor,
+        modifier = Modifier.selectable(
+            selected = selected,
+            enabled = enabled,
+            role = Role.RadioButton,
+            onClick = { if (!selected) onClick() }
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1
+            )
         }
     }
 }

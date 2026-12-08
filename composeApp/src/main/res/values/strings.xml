@@ -419,4 +419,7 @@
     <string name="errorBluetoothMicNotFound">No Bluetooth headset with a microphone is connected. Connect it in Android\'s Bluetooth settings and turn on \"Phone calls\" for it, then try again.</string>
     <string name="errorBluetoothMicUnavailable">Android could not switch to the Bluetooth headset\'s microphone. Close other calling apps, reconnect the headset and try again.</string>
     <string name="errorBluetoothMicLost">The Bluetooth headset\'s microphone was disconnected, so streaming stopped.</string>
+    <string name="headphoneModeLabel">Headphone</string>
+    <string name="musicModeLabel">Music</string>
+    <string name="connectHeadsetFirst">Connect your Bluetooth headset, then tap Headphone again</string>
 </resources>
