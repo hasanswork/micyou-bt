@@ -469,6 +469,8 @@ onUnmounted(() => {
   stopPocketObserver();
 });
 
+const appVersion = __APP_VERSION__;
+
 // ---- Plain-language connection guide (MicYou BT) ----
 type GuideStepState = 'done' | 'current' | 'pending';
 const guideSteps = computed(() => {
@@ -569,7 +571,7 @@ const guideColorClass = computed(() => {
           <div class="w-8 h-8 text-primary pointer-events-none [&>svg]:w-full [&>svg]:h-full" v-html="appIconSvg"></div>
           <div class="flex flex-col pointer-events-none select-none">
             <span class="text-sm font-extrabold text-primary">MicYou Desktop</span>
-            <span class="text-[11px] text-on-surface-variant font-medium">Server</span>
+            <span class="text-[11px] text-on-surface-variant font-medium">Server · v{{ appVersion }}</span>
           </div>
         </div>
 

@@ -10,7 +10,9 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [vue(), tailwindcss()],
   define: {
-    __APP_VERSION__: JSON.stringify(packageJson.version),
+    // MicYou BT: shown version carries the fork's build tag. Keep in step with
+    // BT_BUILD in src-tauri/src/commands/about.rs and the Windows installer workflow.
+    __APP_VERSION__: JSON.stringify(`${packageJson.version}-bt3`),
   },
   resolve: {
     alias: {

@@ -18,7 +18,7 @@ jobs:
         run: |
           $line = (Select-String -Path gradle.properties -Pattern '^project\.version=').Line
           $version = $line.Split('=')[1].Trim()
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version-bt3" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: tauri-app/package.json
