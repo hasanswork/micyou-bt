@@ -1,0 +1,54 @@
+name: Windows installer
+
+# Builds the Windows desktop installer on demand. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $line = (Select-String -Path gradle.properties -Pattern '^project\.version=').Line
+          $version = $line.Split('=')[1].Trim()
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: tauri-app/package.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tauri-app -> target
+          cache-on-failure: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.1
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+        working-directory: tauri-app
+      - name: Build app
+        run: bun run tauri build --no-bundle
+        working-directory: tauri-app
+      - name: Build installer
+        shell: pwsh
+        working-directory: tauri-app
+        run: iscc /DMyAppVersion="${{ steps.version.outputs.version }}" src-tauri/installer.iss
+      - name: Collect installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          $exe = Get-ChildItem -Path tauri-app/src-tauri/target/release/bundle/inno -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { throw "No installer was built" }
+          Copy-Item $exe.FullName "out/MicYou-BT-Win-${{ steps.version.outputs.version }}-installer.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: out/*.exe
+          if-no-files-found: error

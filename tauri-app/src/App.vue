@@ -5,9 +5,9 @@ import { useI18n } from 'vue-i18n';
 
 // UI icons imported from lucide-vue
 import { 
-  Mic, Wifi, RadioTower, Globe, ChevronDown, CheckCircle2, Settings, 
+  Mic, Wifi, Globe, ChevronDown, CheckCircle2, Settings, 
   Link, Unlink, RefreshCw, ActivitySquare as MonitoringIcon, X, Minus, 
-  VolumeX, Volume2, Headphones, QrCode as QrCodeIcon, Loader2 
+  VolumeX, Volume2, Headphones, QrCode as QrCodeIcon, Loader2, Check, Smartphone 
 } from '@lucide/vue';
 
 // Composables managing server connection, audio, theme, window, and system tray
@@ -468,6 +468,55 @@ const onCentralBtnLeave = () => {
 onUnmounted(() => {
   stopPocketObserver();
 });
+
+// ---- Plain-language connection guide (MicYou BT) ----
+type GuideStepState = 'done' | 'current' | 'pending';
+const guideSteps = computed(() => {
+  const st = server.serverState.value;
+  const serverOn = st === 'connecting' || st === 'streaming';
+  const phoneOn = st === 'streaming';
+  const hasAudio = phoneOn && audio.audioLevel.value > 1;
+  const stepState = (done: boolean, current: boolean): GuideStepState => done ? 'done' : (current ? 'current' : 'pending');
+  return [
+    { label: serverOn ? t('app.guide.step1Done') : t('app.guide.step1'), state: stepState(serverOn, st === 'idle' || st === 'starting') },
+    { label: phoneOn ? t('app.guide.step2Done') : t('app.guide.step2'), state: stepState(phoneOn, st === 'connecting') },
+    { label: hasAudio ? t('app.guide.step3Done') : t('app.guide.step3'), state: stepState(hasAudio, phoneOn) },
+  ];
+});
+const guideHeadline = computed(() => {
+  switch (server.serverState.value) {
+    case 'starting': return t('app.guide.headStarting');
+    case 'connecting': return t('app.guide.headWaiting');
+    case 'streaming': return t('app.guide.headConnected');
+    default: return t('app.guide.headOff');
+  }
+});
+const guideSubline = computed(() => {
+  const st = server.serverState.value;
+  const mode = server.connectionMode.value;
+  if (st === 'connecting') {
+    if (mode === 'wifi') return t('app.guide.subWaitingWifi', { ip: server.displayIp.value, port: server.serverPort.value });
+    if (mode === 'usb') return t('app.guide.subWaitingUsb');
+    return t('app.guide.subWaitingWeb');
+  }
+  if (st === 'streaming') return mode === 'web' ? server.statusDescription.value : t('app.guide.subConnected');
+  if (st === 'starting') return t('app.guide.subStarting');
+  return t('app.guide.subOff');
+});
+const guideButtonLabel = computed(() => {
+  const st = server.serverState.value;
+  if (st === 'idle') return t('app.guide.buttonStart');
+  if (st === 'starting') return t('app.guide.buttonStarting');
+  return t('app.guide.buttonStop');
+});
+const guideColorClass = computed(() => {
+  switch (server.serverState.value) {
+    case 'streaming': return 'text-emerald-600';
+    case 'connecting': return 'text-amber-600';
+    case 'starting': return 'text-secondary';
+    default: return 'text-foreground';
+  }
+});
 </script>
 
 <template>
@@ -653,46 +702,74 @@ onUnmounted(() => {
             </span>
           </div>
 
-          <!-- Status Card -->
-          <div class="haze-surface rounded-2xl p-4 flex-1 flex flex-col items-center justify-center text-center gap-3 group transition-all duration-300 hover:shadow-md hover:-translate-y-0.5">
-            <div class="w-12 h-12 rounded-full flex items-center justify-center transition-all duration-500 group-hover:scale-110"
-                 :class="server.serverState.value === 'streaming' ? 'bg-primary/20 text-primary' : (server.serverState.value === 'starting' ? 'bg-secondary/20 text-secondary' : (server.serverState.value === 'connecting' ? 'bg-tertiary/20 text-tertiary' : 'bg-surface-variant/50 text-on-surface-variant'))">
-              <CheckCircle2 v-if="server.serverState.value === 'streaming'" class="w-6 h-6 animate-pulse" />
-              <Loader2 v-else-if="server.serverState.value === 'starting'" class="w-6 h-6 animate-spin" />
-              <RadioTower v-else class="w-6 h-6 transition-transform duration-500 group-hover:rotate-12" :class="{ 'animate-spin-slow': server.serverState.value === 'connecting' }" />
+          <!-- Phone Setup Card: what to type on the phone -->
+          <div class="haze-surface rounded-2xl p-4 flex-1 flex flex-col gap-2 min-h-0">
+            <div class="flex items-center gap-2 text-xs text-on-surface-variant font-medium">
+              <Smartphone class="w-4 h-4" />
+              <span>{{ $t('app.guide.phoneTitle') }}</span>
             </div>
-            <div>
-              <h3 class="text-sm font-bold">{{ server.serverState.value === 'streaming' ? $t('app.status.streaming') : (server.serverState.value === 'connecting' ? $t('app.status.connecting') : (server.serverState.value === 'starting' ? $t('app.status.starting') : $t('app.status.ready'))) }}</h3>
-              <p class="text-xs text-on-surface-variant mt-1 max-w-[200px] mx-auto">
-                {{ server.statusDescription.value }}
-              </p>
-            </div>
+            <template v-if="server.connectionMode.value === 'wifi'">
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between bg-surface-variant/40 rounded-xl px-3 py-2">
+                  <span class="text-[11px] text-on-surface-variant">{{ $t('app.guide.ipLabel') }}</span>
+                  <span class="text-base font-bold font-mono select-all text-foreground">{{ server.displayIp.value }}</span>
+                </div>
+                <div class="flex items-center justify-between bg-surface-variant/40 rounded-xl px-3 py-2">
+                  <span class="text-[11px] text-on-surface-variant">{{ $t('app.guide.portLabel') }}</span>
+                  <span class="text-base font-bold font-mono select-all text-foreground">{{ server.serverPort.value }}</span>
+                </div>
+              </div>
+              <p class="text-[11px] leading-snug text-on-surface-variant">{{ $t('app.guide.phoneWifiHint') }}</p>
+            </template>
+            <p v-else-if="server.connectionMode.value === 'usb'" class="text-[11px] leading-snug text-on-surface-variant">{{ $t('app.guide.phoneUsbHint') }}</p>
+            <p v-else class="text-[11px] leading-snug text-on-surface-variant">{{ $t('app.guide.phoneWebHint') }}</p>
           </div>
         </div>
 
         <!-- Center Panel -->
-        <div class="haze-surface rounded-2xl flex flex-col items-center justify-center relative overflow-hidden group transition-all duration-300" :class="audio.showMonitoringPanel.value ? 'w-[44%]' : 'w-[62%]'">
+        <div class="haze-surface rounded-2xl flex flex-col items-center justify-center gap-3 px-5 py-4 relative overflow-hidden group transition-all duration-300" :class="audio.showMonitoringPanel.value ? 'w-[44%]' : 'w-[62%]'">
+          <!-- Big, plain-language status -->
+          <div class="text-center">
+            <div class="text-lg font-extrabold leading-tight" :class="guideColorClass">{{ guideHeadline }}</div>
+            <div class="text-xs text-on-surface-variant mt-1 max-w-[320px]">{{ guideSubline }}</div>
+          </div>
+
           <!-- Central Visualizer & Action Button -->
-          <div class="relative w-64 h-64 flex items-center justify-center absolute-center">
+          <div class="relative w-40 h-40 shrink-0 flex items-center justify-center">
             <AudioRing v-if="server.serverState.value === 'streaming'" :level="audio.audioLevel.value">
               <!-- Central Button When Streaming -->
               <div class="relative flex items-center justify-center">
                 <div class="absolute inset-0 bg-error/30 rounded-full blur-md glow-breathe"></div>
-                <button ref="centralBtnRef" @click="toggleStreaming" @mouseenter="onCentralBtnHover" @mouseleave="onCentralBtnLeave" class="relative z-10 w-[72px] h-[72px] rounded-full bg-error flex items-center justify-center shadow-[0_0_16px_0] shadow-error/20 transition-all duration-300 group-hover:bg-error/90 border border-white/10 hover:shadow-[0_0_24px_4px] hover:shadow-error/30">
+                <button ref="centralBtnRef" @click="toggleStreaming" @mouseenter="onCentralBtnHover" @mouseleave="onCentralBtnLeave" :title="$t('app.guide.buttonStop')" class="relative z-10 w-[72px] h-[72px] rounded-full bg-error flex items-center justify-center shadow-[0_0_16px_0] shadow-error/20 transition-all duration-300 group-hover:bg-error/90 border border-white/10 hover:shadow-[0_0_24px_4px] hover:shadow-error/30">
                   <Unlink class="w-7 h-7 text-on-error" stroke-width="2.5" />
                 </button>
               </div>
             </AudioRing>
 
             <div v-else class="relative w-full h-full flex items-center justify-center">
-              <button ref="centralBtnRef" @click="toggleStreaming" @mouseenter="onCentralBtnHover" @mouseleave="onCentralBtnLeave" class="relative z-10 w-16 h-16 rounded-full flex items-center justify-center shadow-[0_0_24px_2px] transition-all duration-300 hover:-translate-y-1 active:scale-95 border border-white/10 hover:shadow-[0_0_32px_6px] hover:shadow-primary/40"
-                      :class="server.serverState.value === 'starting' ? 'bg-secondary shadow-secondary/30 text-on-secondary' : (server.serverState.value === 'connecting' ? 'bg-tertiary shadow-tertiary/30 text-on-tertiary' : 'bg-primary shadow-primary/30 text-on-primary')">
+              <button ref="centralBtnRef" @click="toggleStreaming" @mouseenter="onCentralBtnHover" @mouseleave="onCentralBtnLeave" :title="guideButtonLabel" class="relative z-10 w-16 h-16 rounded-full flex items-center justify-center shadow-[0_0_24px_2px] transition-all duration-300 hover:-translate-y-1 active:scale-95 border border-white/10 hover:shadow-[0_0_32px_6px] hover:shadow-primary/40"
+                      :class="server.serverState.value === 'starting' ? 'bg-secondary shadow-secondary/30 text-on-secondary' : (server.serverState.value === 'connecting' ? 'bg-amber-500 shadow-amber-500/30 text-white' : 'bg-primary shadow-primary/30 text-on-primary')">
                 <RefreshCw v-if="server.serverState.value === 'connecting'" class="w-7 h-7 animate-spin-slow" stroke-width="2.5" />
                 <Loader2 v-else-if="server.serverState.value === 'starting'" class="w-7 h-7 animate-spin" stroke-width="2.5" />
                 <Link v-else class="w-7 h-7" stroke-width="2.5" />
               </button>
             </div>
           </div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant -mt-1">{{ guideButtonLabel }}</div>
+
+          <!-- Three steps: server, phone, audio -->
+          <ol class="w-full max-w-[340px] flex flex-col gap-1.5">
+            <li v-for="(step, i) in guideSteps" :key="i"
+                class="flex items-center gap-2.5 rounded-xl px-3 py-1.5 transition-colors duration-300"
+                :class="step.state === 'current' ? 'bg-amber-500/15 ring-1 ring-amber-500/50' : (step.state === 'done' ? 'bg-emerald-500/10' : 'bg-surface-variant/30')">
+              <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                    :class="step.state === 'done' ? 'bg-emerald-600 text-white' : (step.state === 'current' ? 'bg-amber-500 text-white animate-pulse' : 'bg-surface-variant text-on-surface-variant')">
+                <Check v-if="step.state === 'done'" class="w-3 h-3" stroke-width="3" />
+                <template v-else>{{ i + 1 }}</template>
+              </span>
+              <span class="text-xs" :class="step.state === 'pending' ? 'text-on-surface-variant' : 'text-foreground font-medium'">{{ step.label }}</span>
+            </li>
+          </ol>
         </div>
 
         <!-- Right Panel (Monitoring) -->
@@ -706,8 +783,8 @@ onUnmounted(() => {
       <!-- Bottom Bar -->
       <div class="haze-surface rounded-2xl p-2 flex justify-between items-center shrink-0">
         <div class="flex items-center px-3">
-          <div class="w-2 h-2 rounded-full mr-2" :class="server.serverState.value === 'streaming' ? 'bg-primary dot-pulse shadow-[0_0_8px_hsl(var(--primary))]' : (server.serverState.value === 'starting' ? 'bg-secondary animate-pulse shadow-[0_0_8px_hsl(var(--secondary))]' : (server.serverState.value === 'connecting' ? 'bg-tertiary animate-pulse shadow-[0_0_8px_hsl(var(--tertiary))]' : 'bg-on-surface-variant'))"></div>
-          <span class="text-xs font-bold uppercase tracking-wider text-on-surface-variant transition-colors duration-300">{{ server.serverState.value === 'streaming' ? $t('app.status.stateStreaming') : (server.serverState.value === 'connecting' ? $t('app.status.stateConnecting') : (server.serverState.value === 'starting' ? $t('app.status.stateStarting') : $t('app.status.stateIdle'))) }}</span>
+          <div class="w-2 h-2 rounded-full mr-2" :class="server.serverState.value === 'streaming' ? 'bg-emerald-500 dot-pulse' : (server.serverState.value === 'starting' ? 'bg-secondary animate-pulse shadow-[0_0_8px_hsl(var(--secondary))]' : (server.serverState.value === 'connecting' ? 'bg-amber-500 animate-pulse' : 'bg-on-surface-variant'))"></div>
+          <span class="text-xs font-bold uppercase tracking-wider transition-colors duration-300" :class="guideColorClass === 'text-foreground' ? 'text-on-surface-variant' : guideColorClass">{{ server.serverState.value === 'streaming' ? $t('app.status.stateStreaming') : (server.serverState.value === 'connecting' ? $t('app.status.stateConnecting') : (server.serverState.value === 'starting' ? $t('app.status.stateStarting') : $t('app.status.stateIdle'))) }}</span>
         </div>
 
         <div class="flex items-center gap-2 pr-1">
