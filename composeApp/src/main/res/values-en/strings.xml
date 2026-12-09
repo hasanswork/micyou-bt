@@ -422,4 +422,6 @@
     <string name="headphoneModeLabel">Headphone</string>
     <string name="musicModeLabel">Music</string>
     <string name="connectHeadsetFirst">Connect your Bluetooth headset, then tap Headphone again</string>
+    <string name="headsetGoneUsingPhoneMic">Headphones disconnected, so MicYou BT is using the phone mic. Tap Headphone when they are back.</string>
+    <string name="batteryExemptionAsk">To stop Android from cutting the connection in the background, allow MicYou BT to run without battery limits.</string>
 </resources>

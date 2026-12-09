@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- MicYou BT: ask once to be left out of battery optimisation, so streaming survives screen-off -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- FOREGROUND_SERVICE_MICROPHONE 需要 API 34+，使用 tools:ignore 忽略低版本警告 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:ignore="HighApiLevel" />
     <!-- FOREGROUND_SERVICE_MEDIA_PLAYBACK 需要 API 34+ -->

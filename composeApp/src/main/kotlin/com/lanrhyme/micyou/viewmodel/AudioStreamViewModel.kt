@@ -28,6 +28,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import android.widget.Toast
+import com.lanrhyme.micyou.audio.AndroidAudioSource
+import com.lanrhyme.micyou.audio.BluetoothMicRouter
+import com.lanrhyme.micyou.util.ContextHelper
 import com.lanrhyme.micyou.audio.AudioEngine
 import com.lanrhyme.micyou.audio.AudioFormat
 import com.lanrhyme.micyou.audio.ChannelCount
@@ -516,6 +521,22 @@ class AudioStreamViewModel : ViewModel() {
         return state == StreamState.Streaming || state == StreamState.Connecting
     }
 
+    /**
+     * MicYou BT: if the headset mic was chosen but the headphones are no longer connected
+     * (switched off, out of range, back in the case), reconnect with the phone mic instead of
+     * failing every attempt. The user taps Headphone again once the headphones are back.
+     */
+    private suspend fun fallBackToPhoneMicIfHeadsetGone() {
+        if (_uiState.value.androidAudioSourceName != AndroidAudioSource.BluetoothHeadset.name) return
+        val context = ContextHelper.getContext() ?: return
+        if (BluetoothMicRouter(context).hasHeadset()) return
+        Logger.w("AudioStreamViewModel", "Bluetooth headset is gone; reconnecting with the phone microphone")
+        setAndroidAudioSource(AndroidAudioSource.Mic.name)
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, context.getString(R.string.headsetGoneUsingPhoneMic), Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun cancelAutoReconnect() {
         reconnectGeneration++
         reconnectJob?.cancel()
@@ -576,6 +597,7 @@ class AudioStreamViewModel : ViewModel() {
 
                 attempt++
                 Logger.i("AudioStreamViewModel", "Auto reconnect attempt $attempt/$retries (round $round)")
+                fallBackToPhoneMicIfHeadsetGone()
                 try {
                     startStreamInternal(autoReconnectAttempt = true)
                 } catch (e: kotlinx.coroutines.CancellationException) {

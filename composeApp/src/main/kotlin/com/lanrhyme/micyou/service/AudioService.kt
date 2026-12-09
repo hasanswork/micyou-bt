@@ -40,6 +40,8 @@ class AudioService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    /** Android 10+: keeps Wi-Fi out of power save while the app is in front with the screen on. */
+    private var lowLatencyWifiLock: WifiManager.WifiLock? = null
     /** Whether this instance has called startForeground. */
     private var inForeground = false
 
@@ -139,6 +141,22 @@ class AudioService : Service() {
             wifiLock?.let { if (it.isHeld) it.release() }
             wifiLock = null
         }
+        if (useWifiLock && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && lowLatencyWifiLock?.isHeld != true) {
+            lowLatencyWifiLock = try {
+                (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).createWifiLock(
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY,
+                    "$packageName:audio-stream-low-latency"
+                ).apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            } catch (e: Exception) {
+                null
+            }
+        } else if (!useWifiLock) {
+            lowLatencyWifiLock?.let { if (it.isHeld) it.release() }
+            lowLatencyWifiLock = null
+        }
     }
 
     private fun releaseSessionLocks() {
@@ -146,6 +164,8 @@ class AudioService : Service() {
         wakeLock = null
         wifiLock?.let { if (it.isHeld) it.release() }
         wifiLock = null
+        lowLatencyWifiLock?.let { if (it.isHeld) it.release() }
+        lowLatencyWifiLock = null
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

@@ -117,6 +117,31 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(wrappedContext)
     }
 
+    /**
+     * MicYou BT: phone makers' battery savers kill or freeze background apps, which cuts the
+     * stream with the screen off. Ask Android once to exempt the app; the answer is the user's.
+     */
+    private fun requestBatteryExemptionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            val exempt = power.isIgnoringBatteryOptimizations(packageName)
+            Logger.i("MainActivity", "Battery optimisation exempt: $exempt")
+            if (exempt) return
+            val prefs = getSharedPreferences("android_mic_prefs", MODE_PRIVATE)
+            if (prefs.getBoolean("bt_battery_exemption_asked", false)) return
+            prefs.edit().putBoolean("bt_battery_exemption_asked", true).apply()
+            Toast.makeText(this, getString(R.string.batteryExemptionAsk), Toast.LENGTH_LONG).show()
+            @Suppress("BatteryLife")
+            startActivity(
+                Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(android.net.Uri.parse("package:$packageName"))
+            )
+        } catch (e: Exception) {
+            Logger.w("MainActivity", "Battery optimisation request unavailable: ${e.message}")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -145,6 +170,7 @@ class MainActivity : ComponentActivity() {
         Logger.i("MainActivity", "App started")
 
         BackgroundImagePicker.register(this)
+        requestBatteryExemptionOnce()
         val shouldQuickStart = intent?.action == ACTION_QUICK_START
 
         // Initialize permission state

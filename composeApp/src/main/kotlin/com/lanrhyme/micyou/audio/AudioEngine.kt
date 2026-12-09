@@ -259,7 +259,11 @@ internal class ActiveEngineOwner<E : Any, R : Any> {
 class AudioEngine constructor() {
     companion object {
         private const val MAX_UDP_CONSECUTIVE_FAILURES = 500
-        private const val HEARTBEAT_TIMEOUT_MS = 5000L
+        // Matches the desktop, which drops a client after 10 s without a frame. Wi-Fi power
+        // saving can pause traffic for a few seconds, which a 5 s limit mistook for a dead link.
+        private const val HEARTBEAT_TIMEOUT_MS = 10000L
+        /** A connect that the network never answers would otherwise wait for minutes. */
+        private const val TCP_CONNECT_TIMEOUT_MS = 5000L
         private const val AUDIO_READ_STALL_TIMEOUT_MS = 5000L
         private const val AUDIO_READ_IDLE_DELAY_MS = 5L
         private const val STOP_TIMEOUT_MS = 5000L
@@ -646,11 +650,15 @@ class AudioEngine constructor() {
                         if (transportProtocol == TransportProtocol.Tcp || transportProtocol == TransportProtocol.Both) {
                             Logger.i("AudioEngine", "Connecting via TCP to $targetIp:$port")
                             val socketBuilder = aSocket(sessionSelectorManager)
-                            tcpSocket = socketBuilder.tcp().connect(targetIp, port) {
-                                keepAlive = true
-                                socketTimeout = 10000L
-                                noDelay = true
-                            }
+                            tcpSocket = withTimeoutOrNull(TCP_CONNECT_TIMEOUT_MS) {
+                                socketBuilder.tcp().connect(targetIp, port) {
+                                    keepAlive = true
+                                    socketTimeout = 10000L
+                                    noDelay = true
+                                }
+                            } ?: throw java.net.SocketTimeoutException(
+                                "Could not reach $targetIp:$port within ${TCP_CONNECT_TIMEOUT_MS / 1000} s"
+                            )
                             Logger.i("AudioEngine", "TCP connected to $targetIp:$port")
                             input = tcpSocket.openReadChannel()
                             output = tcpSocket.openWriteChannel(autoFlush = true)
