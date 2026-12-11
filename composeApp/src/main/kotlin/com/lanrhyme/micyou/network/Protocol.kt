@@ -223,7 +223,8 @@ fun calculateUdpPort(tcpPort: Int): Int {
 
 /** 判断 MessageWrapper 是否包含控制消息（应通过 TCP 发送） */
 fun MessageWrapper.hasControlMessage(): Boolean {
-    return connect != null || mute != null || ping != null || pong != null || pluginMessage != null
+    return connect != null || mute != null || ping != null || pong != null || pluginMessage != null ||
+        playback != null
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -242,5 +243,26 @@ data class MessageWrapper(
     // Cross-device plugin messaging (micyou-protocol network.proto field 7).
     // proto3 skips unknown fields, so legacy desktops simply ignore it.
     @ProtoNumber(7)
-    val pluginMessage: PluginMessage? = null
+    val pluginMessage: PluginMessage? = null,
+    // MicYou BT: PC sound played on the phone. High numbers stay clear of upstream's fields.
+    @ProtoNumber(100)
+    val playback: PlaybackControl? = null,
+    @ProtoNumber(101)
+    val playbackAudio: PlaybackAudio? = null
+)
+
+/** Phone to PC: start or stop sending PC sound. PC to phone: ask the phone to switch it. */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class PlaybackControl(
+    @ProtoNumber(1)
+    val enabled: Boolean = false
+)
+
+/** One 20 ms block of PC sound: 48 kHz, stereo, 16-bit little-endian PCM. */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+class PlaybackAudio(
+    @ProtoNumber(1)
+    val pcm: ByteArray = ByteArray(0)
 )

@@ -109,6 +109,13 @@
       "buttonStart": "Click to start server",
       "buttonStarting": "Starting...",
       "buttonStop": "Click to stop / disconnect"
+    },
+    "playback": {
+      "off": "PC sound: off",
+      "on": "PC sound: on",
+      "error": "PC sound: problem",
+      "hint": "Play this PC's sound in the headphones connected to your phone",
+      "sending": "Sending the sound of {device} to your phone"
     }
   },
   "settings": {

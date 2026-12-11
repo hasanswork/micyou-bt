@@ -103,6 +103,7 @@ data class AppUiState(
     val showUdpWarningDialog: Boolean = false,
 
     val androidAudioSourceName: String = "Mic",
+    val pcSoundEnabled: Boolean = false,
 
     // Settings State
     val themeMode: ThemeMode = ThemeMode.System,
@@ -230,6 +231,7 @@ class MainViewModel : ViewModel() {
                         errorDetails = audioState.errorDetails,
                         showUdpWarningDialog = audioState.showUdpWarningDialog,
                         androidAudioSourceName = audioState.androidAudioSourceName,
+                        pcSoundEnabled = audioState.pcSoundEnabled,
                         themeMode = settingsState.themeMode,
                         seedColor = settingsState.seedColor,
                         useDynamicColor = settingsState.useDynamicColor,
@@ -287,6 +289,9 @@ class MainViewModel : ViewModel() {
     fun setChannelCount(count: ChannelCount) = audioStreamViewModel.setChannelCount(count)
     fun setAudioFormat(format: AudioFormat) = audioStreamViewModel.setAudioFormat(format)
     fun setAndroidAudioSource(sourceName: String) = audioStreamViewModel.setAndroidAudioSource(sourceName)
+
+    /** Plays the PC's sound in the headphones connected to this phone. */
+    fun togglePcSound() = audioStreamViewModel.togglePcSound()
 
     /** Uses the phone's microphone, which leaves Bluetooth headphones in media quality. */
     fun usePhoneMic() = setAndroidAudioSource(AndroidAudioSource.Mic.name)

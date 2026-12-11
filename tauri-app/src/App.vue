@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n';
 import { 
   Mic, Wifi, Globe, ChevronDown, CheckCircle2, Settings, 
   Link, Unlink, RefreshCw, ActivitySquare as MonitoringIcon, X, Minus, 
-  VolumeX, Volume2, Headphones, QrCode as QrCodeIcon, Loader2, Check, Smartphone 
+  VolumeX, Volume2, Headphones, QrCode as QrCodeIcon, Loader2, Check, Smartphone, MonitorSpeaker 
 } from '@lucide/vue';
 
 // Composables managing server connection, audio, theme, window, and system tray
@@ -511,6 +511,17 @@ const guideButtonLabel = computed(() => {
   if (st === 'starting') return t('app.guide.buttonStarting');
   return t('app.guide.buttonStop');
 });
+const playbackLabel = computed(() => {
+  const playback = audio.playback.value;
+  if (playback.error) return t('app.playback.error');
+  return t(playback.enabled ? 'app.playback.on' : 'app.playback.off');
+});
+const playbackTitle = computed(() => {
+  const playback = audio.playback.value;
+  if (playback.error) return playback.error;
+  if (playback.device) return t('app.playback.sending', { device: playback.device });
+  return t('app.playback.hint');
+});
 const guideColorClass = computed(() => {
   switch (server.serverState.value) {
     case 'streaming': return 'text-emerald-600';
@@ -790,6 +801,20 @@ const guideColorClass = computed(() => {
         </div>
 
         <div class="flex items-center gap-2 pr-1">
+          <!-- MicYou BT: PC sound in the phone's headphones -->
+          <button
+            v-if="server.connectionMode.value !== 'web'"
+            @click="audio.togglePlayback()"
+            :disabled="server.serverState.value !== 'streaming'"
+            :aria-pressed="audio.playback.value.enabled"
+            class="h-10 px-3.5 rounded-full flex items-center gap-2 text-xs font-semibold transition-colors duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+            :class="audio.playback.value.error ? 'bg-error/20 text-error' : (audio.playback.value.enabled ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-surface-variant/40 enabled:hover:bg-surface-variant text-on-surface-variant')"
+            :title="playbackTitle"
+          >
+            <MonitorSpeaker class="w-4 h-4 shrink-0" />
+            <span>{{ playbackLabel }}</span>
+          </button>
+
           <button
             @click="audio.toggleMute()"
             class="w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-90"

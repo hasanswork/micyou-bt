@@ -100,6 +100,12 @@ export interface SpectrumPayload {
   processed: number[];
 }
 
+export interface PlaybackStatus {
+  enabled: boolean;
+  device?: string | null;
+  error?: string | null;
+}
+
 export interface AecStatus {
   available: boolean;
   enabled: boolean;

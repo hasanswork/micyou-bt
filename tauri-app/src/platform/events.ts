@@ -1,5 +1,5 @@
 import { emitTo, listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { AecStatus, AudioMetrics, DeviceInfo, PluginDownloadProgress, SpectrumPayload } from './types';
+import type { AecStatus, AudioMetrics, DeviceInfo, PlaybackStatus, PluginDownloadProgress, SpectrumPayload } from './types';
 
 export type { UnlistenFn };
 
@@ -14,6 +14,8 @@ export interface AppEvents {
   'aec-status-changed': AecStatus;
   'mute-state-changed': boolean;
   'monitoring-enabled-changed': boolean;
+  /** MicYou BT: PC sound to the phone was switched, or its capture changed. */
+  'playback-changed': PlaybackStatus;
   'web-client-count': number;
   udp_audio_warning: unknown;
   'virtual-audio-install-progress': string;

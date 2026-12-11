@@ -13,7 +13,7 @@
  * GNU General Public License for more details.
  */
 
-use crate::events::SharedEvents;
+use crate::events::{PlaybackStatus, SharedEvents};
 use crate::server::service::ConnectionMode;
 use micyou_protocol::micyou::MessageWrapper;
 use micyou_protocol::{HANDSHAKE_CLIENT_STR, HANDSHAKE_SERVER_STR, PACKET_MAGIC};
@@ -677,6 +677,7 @@ async fn handle_client(
                 pong: None,
                 plugin_message: None,
                 stats: None,
+                ..Default::default()
             };
             if tx_ping.send(ping_msg).await.is_err() {
                 break;
@@ -723,7 +724,10 @@ async fn handle_client(
     let task_guard = TaskGuard::new(vec![writer_task, ping_task, monitor_task]);
 
     let plugins_reader = plugins.clone();
+    let playback_tx = tx.clone();
     let reader = async {
+        // Dropping it stops the capture, so PC sound ends with the connection.
+        let mut playback: Option<micyou_audio::SystemAudioCapture> = None;
         loop {
             let mut header = [0u8; FRAME_HEADER_LEN];
             let frame_result = timeout(FRAME_READ_TIMEOUT, async {
@@ -740,6 +744,17 @@ async fn handle_client(
             let message = MessageWrapper::decode(frame_result.as_slice())?;
             if takeover_token.is_cancelled() {
                 break;
+            }
+            if let Some(request) = message.playback.as_ref() {
+                if !request.enabled {
+                    if playback.take().is_some() {
+                        log::info!("[Playback] The phone stopped PC sound");
+                    }
+                    events.playback_changed(PlaybackStatus::default());
+                } else if playback.is_none() {
+                    log::info!("[Playback] The phone asked for PC sound");
+                    playback = Some(start_playback(playback_tx.clone(), events.clone()));
+                }
             }
             handle_message(
                 message,
@@ -778,6 +793,43 @@ async fn handle_client(
     // Release the plugin sync slot if it still points at this session.
     plugins.sync.clear_if(&tx);
     reader_result
+}
+
+/// Blocks of PC sound that may wait behind a slow connection (200 ms). Beyond
+/// that, new sound is dropped: late sound is useless, and the same queue
+/// carries the pings that keep the connection alive.
+const PLAYBACK_MAX_QUEUED: usize = 10;
+
+/// Sends what this PC is playing to the phone until the capture is dropped.
+fn start_playback(
+    tx: tokio::sync::mpsc::Sender<MessageWrapper>,
+    events: SharedEvents,
+) -> micyou_audio::SystemAudioCapture {
+    micyou_audio::SystemAudioCapture::start(
+        move |pcm| {
+            if tx.max_capacity() - tx.capacity() >= PLAYBACK_MAX_QUEUED {
+                return;
+            }
+            let _ = tx.try_send(MessageWrapper {
+                playback_audio: Some(micyou_protocol::micyou::PlaybackAudio { pcm }),
+                ..Default::default()
+            });
+        },
+        move |status| {
+            events.playback_changed(match status {
+                micyou_audio::SystemAudioStatus::Capturing(device) => PlaybackStatus {
+                    enabled: true,
+                    device: Some(device),
+                    error: None,
+                },
+                micyou_audio::SystemAudioStatus::Failed(error) => PlaybackStatus {
+                    enabled: true,
+                    device: None,
+                    error: Some(error),
+                },
+            });
+        },
+    )
 }
 
 /// Link statistics for the phone, mirroring what the desktop UI shows.
@@ -847,6 +899,7 @@ async fn handle_message(
             }),
             plugin_message: None,
             stats: None,
+            ..Default::default()
         };
         let permit = tokio::select! {
             biased;

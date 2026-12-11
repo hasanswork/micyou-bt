@@ -21,6 +21,7 @@ pub mod loopback;
 #[cfg(target_os = "macos")]
 mod macos_tap;
 pub mod mixer;
+pub mod system_audio;
 
 pub use aec::{aec_reference_availability, AecAvailability, AecFailure};
 #[cfg(feature = "dsp")]
@@ -28,3 +29,4 @@ pub use dsp::{AudioDspSettings, DspProcessor, EqualizerConfig};
 pub use engine::{device_name, AudioOutputManager, RubatoResampler};
 pub use loopback::LoopbackCapture;
 pub use mixer::{SoundEffect, SoundMixer};
+pub use system_audio::{SystemAudioCapture, SystemAudioStatus};

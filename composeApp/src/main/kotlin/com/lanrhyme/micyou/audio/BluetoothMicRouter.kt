@@ -60,6 +60,19 @@ class BluetoothMicRouter(private val context: Context) {
         Logger.i(TAG, "Recorder is using the Bluetooth headset microphone")
     }
 
+    /** Asks for the headset again after Android or another app took the call link away. */
+    fun reopen(recorder: AudioRecord) {
+        if (isLinkUp()) {
+            preferHeadsetInput(recorder)
+            return
+        }
+        try {
+            request()
+        } catch (e: Exception) {
+            Logger.w(TAG, "The Bluetooth headset is not back yet: ${e.message}")
+        }
+    }
+
     fun isCapturingFrom(recorder: AudioRecord): Boolean {
         if (!isLinkUp()) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return true
@@ -153,8 +166,11 @@ class BluetoothMicRouter(private val context: Context) {
         /** How often the capture loop re-checks the route. */
         const val CHECK_INTERVAL_MS = 200L
 
-        /** How long a lost route may take to come back before the stream stops. */
-        const val LOST_TIMEOUT_MS = 3000L
+        /** How long a lost route may take to come back before the phone microphone takes over. */
+        const val LOST_TIMEOUT_MS = 6000L
+
+        /** How often a lost route is requested again. */
+        const val REOPEN_INTERVAL_MS = 1500L
 
         /** Audio buffered while the route was changing is dropped for this long. */
         const val SETTLE_MS = 300L

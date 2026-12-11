@@ -1,6 +1,6 @@
 import { ref, onMounted } from 'vue';
 import { useStorage } from '@vueuse/core';
-import { command, onEvent, type AudioMetrics } from '@/platform';
+import { command, onEvent, type AudioMetrics, type PlaybackStatus } from '@/platform';
 import { useListeners } from '@/shared/lib/listeners';
 
 /**
@@ -18,6 +18,9 @@ export function useAudio() {
   
   // Real-time audio earback / monitoring status (listening to own voice via speaker)
   const isMonitoringEnabled = ref(false);
+
+  // MicYou BT: whether this PC's sound is being sent to the phone
+  const playback = ref<PlaybackStatus>({ enabled: false });
   
   // Flag showing/hiding the monitoring panel
   const showMonitoringPanel = ref(false);
@@ -116,12 +119,32 @@ export function useAudio() {
       track(onEvent('udp_audio_warning', () => {
         if (!isMuted.value) showUdpWarning.value = true;
       })),
-      track(onEvent('device-disconnected', hideUdpWarning)),
-      track(onEvent('server-stopped', hideUdpWarning)),
+      track(onEvent('playback-changed', (payload) => {
+        playback.value = payload;
+      })),
+      track(onEvent('device-disconnected', () => {
+        hideUdpWarning();
+        playback.value = { enabled: false };
+      })),
+      track(onEvent('server-stopped', () => {
+        hideUdpWarning();
+        playback.value = { enabled: false };
+      })),
     ]).catch((e) => console.error('Failed to listen for audio events:', e));
   });
 
+  /** PC sound in the phone's headphones. The phone confirms with `playback-changed`. */
+  async function togglePlayback() {
+    try {
+      await command('set_playback', { enabled: !playback.value.enabled });
+    } catch (e) {
+      console.error('Failed to switch PC sound:', e);
+    }
+  }
+
   return {
+    playback,
+    togglePlayback,
     audioLevel,
     isMuted,
     isMonitoringEnabled,

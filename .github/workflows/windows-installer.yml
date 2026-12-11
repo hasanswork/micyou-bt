@@ -18,7 +18,7 @@ jobs:
         run: |
           $line = (Select-String -Path gradle.properties -Pattern '^project\.version=').Line
           $version = $line.Split('=')[1].Trim()
-          "version=$version-bt3" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version-bt4" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: tauri-app/package.json
@@ -32,6 +32,9 @@ jobs:
           tool: cargo-about@0.9.1
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
+        working-directory: tauri-app
+      - name: Test audio and protocol
+        run: cargo test -p micyou-audio -p micyou-core --lib -- --nocapture
         working-directory: tauri-app
       - name: Build app
         run: bun run tauri build --no-bundle

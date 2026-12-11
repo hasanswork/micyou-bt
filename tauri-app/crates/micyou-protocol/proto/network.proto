@@ -15,6 +15,20 @@ message MessageWrapper {
     // Desktop to phone once a second while connected, so the phone can show link quality.
     // Unknown to legacy clients: proto3 skips it, so the wire stays compatible.
     StatsMessage stats = 8;
+    // MicYou BT: PC sound played on the phone. High numbers stay clear of upstream's fields.
+    // Both are unknown to other clients, which skip them.
+    PlaybackControl playback = 100;
+    PlaybackAudio playbackAudio = 101;
+}
+
+// Phone to PC: start or stop sending PC sound. PC to phone: ask the phone to switch it.
+message PlaybackControl {
+    bool enabled = 1;
+}
+
+// One 20 ms block of PC sound: 48 kHz, stereo, 16-bit little-endian PCM.
+message PlaybackAudio {
+    bytes pcm = 1;
 }
 
 // Receive-side link statistics measured by the desktop.

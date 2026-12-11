@@ -15,7 +15,7 @@
 
 //! Forwards core server events to the webview.
 
-use micyou_core::events::{AecStatus, DownloadProgress, ServerEvents, SpectrumPayload};
+use micyou_core::events::{AecStatus, DownloadProgress, PlaybackStatus, ServerEvents, SpectrumPayload};
 use micyou_core::stats::AudioMetrics;
 use micyou_core::transport::tcp::DeviceInfo;
 use serde::Serialize;
@@ -75,5 +75,8 @@ impl ServerEvents for TauriEventSink {
     }
     fn plugin_download_progress(&self, progress: DownloadProgress) {
         self.emit("plugin-download-progress", progress);
+    }
+    fn playback_changed(&self, status: PlaybackStatus) {
+        self.emit("playback-changed", status);
     }
 }

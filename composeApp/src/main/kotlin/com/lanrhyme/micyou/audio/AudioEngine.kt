@@ -97,6 +97,7 @@ import com.lanrhyme.micyou.viewmodel.StreamState
 import com.lanrhyme.micyou.viewmodel.TransportProtocol
 import com.lanrhyme.micyou.network.hasControlMessage
 import com.lanrhyme.micyou.network.MuteMessage
+import com.lanrhyme.micyou.network.PlaybackControl
 import com.lanrhyme.micyou.network.PluginMessage
 import com.lanrhyme.micyou.network.PongMessage
 internal suspend fun awaitJobWithin(job: Job, timeoutMs: Long): Boolean =
@@ -362,6 +363,24 @@ class AudioEngine constructor() {
     // 跨设备插件消息（MessageWrapper 字段 7）：reader 循环收到的桌面端插件
     // 消息在此广播；SoundPad 等控制器自行按 source 过滤。DROP_OLDEST 保证
     // reader 循环永不因消费者慢而阻塞。
+    // MicYou BT: the headset microphone failed and the phone microphone took over.
+    private val _headsetMicLost = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val headsetMicLost: SharedFlow<Unit> = _headsetMicLost.asSharedFlow()
+
+    // MicYou BT: whether PC sound is wanted on this phone.
+    private val _pcSoundEnabled = MutableStateFlow(false)
+    val pcSoundEnabled: Flow<Boolean> = _pcSoundEnabled
+
+    fun setPcSoundEnabled(enabled: Boolean) {
+        _pcSoundEnabled.value = enabled
+        if (_state.value == StreamState.Streaming) {
+            sendChannel?.trySend(MessageWrapper(playback = PlaybackControl(enabled)))
+        }
+    }
+
     private val _pluginMessages = MutableSharedFlow<PluginMessage>(
         extraBufferCapacity = 64,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
@@ -505,6 +524,8 @@ class AudioEngine constructor() {
                     val sessionJob = lifecycleScope.launch(start = CoroutineStart.LAZY) {
                     var recorder: AudioRecord? = null
                     var bluetoothRouter: BluetoothMicRouter? = null
+                    var lastRecorder: AudioRecord? = null
+                    val pcSound = PcSoundPlayer()
                     var sessionUdpSocket: DatagramSocket? = null
                     var sessionUdpAddress: InetSocketAddress? = null
                     var sessionNoiseSuppressor: NoiseSuppressor? = null
@@ -557,54 +578,33 @@ class AudioEngine constructor() {
                             throw IllegalStateException(msg)
                         }
 
-                        val sessionAudioSource = audioSource
+                        var sessionAudioSource = audioSource
                         if (sessionAudioSource == AndroidAudioSource.BluetoothHeadset) {
                             val context = checkNotNull(ContextHelper.getContext()) { "Application context unavailable" }
                             // Assign before acquiring, so a failed or cancelled attempt is still released below
                             val router = BluetoothMicRouter(context)
                             bluetoothRouter = router
-                            router.acquire()
+                            try {
+                                router.acquire()
+                            } catch (e: BluetoothMicException) {
+                                Logger.w("AudioEngine", "Headset microphone unavailable, using the phone's: ${e.message}")
+                                router.release()
+                                bluetoothRouter = null
+                                sessionAudioSource = fallBackToPhoneMic()
+                            }
                         }
 
                         try {
-                            recorder = recorderOwnerGate.create(
-                                blockedMessage = { RECORDER_TEARDOWN_BLOCKED_ERROR },
-                                discard = { unstarted ->
-                                    try {
-                                        unstarted.release()
-                                    } catch (e: Exception) {
-                                        Logger.w("AudioEngine", "Failed to release discarded recorder: ${e.message}")
-                                    }
-                                }
-                            ) {
-                                val sourceId = sessionAudioSource.sourceId
-                                Logger.d("AudioEngine", "Initializing AudioRecord with source ${sessionAudioSource.name} (id=$sourceId)")
-                                try {
-                                    AudioRecord(
-                                        sourceId,
-                                        opusSampleRate,
-                                        androidChannelConfig,
-                                        androidAudioFormat,
-                                        minBufSize * 3
-                                    )
-                                } catch (e: Exception) {
-                                    if (bluetoothRouter != null) throw e
-                                    Logger.w("AudioEngine", "${sessionAudioSource.name} failed, falling back to MIC: ${e.message}")
-                                    AudioRecord(
-                                        MediaRecorder.AudioSource.MIC,
-                                        opusSampleRate,
-                                        androidChannelConfig,
-                                        androidAudioFormat,
-                                        minBufSize * 3
-                                    )
-                                }
-                            }
+                            recorder = createRecorder(
+                                sessionAudioSource, opusSampleRate, androidChannelConfig, androidAudioFormat, minBufSize * 3
+                            )
                         } catch (e: SecurityException) {
                             Logger.e("AudioEngine", "Record permission denied", e)
                             throw IllegalStateException(getString(R.string.errorRecordingPermissionDenied), e)
                         }
 
-                        val sessionRecorder = requireNotNull(recorder)
+                        var sessionRecorder = requireNotNull(recorder)
+                        lastRecorder = sessionRecorder
                         startStopMutex.withLock {
                             if (lifecycleGeneration != sessionGeneration || !desiredRunning || job !== sessionJobIdentity) {
                                 throw CancellationException("Audio session superseded during recorder initialization")
@@ -744,11 +744,17 @@ class AudioEngine constructor() {
                             }
                         }
 
-                        recorder.startRecording()
+                        sessionRecorder.startRecording()
                         if (sessionRecorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                             throw IllegalStateException("Audio recorder failed to enter recording state")
                         }
-                        bluetoothRouter?.awaitRecorderRoute(sessionRecorder)
+                        try {
+                            bluetoothRouter?.awaitRecorderRoute(sessionRecorder)
+                        } catch (e: BluetoothMicException) {
+                            // The capture loop sees the changed source and swaps the recorder.
+                            Logger.w("AudioEngine", "Headset microphone did not open: ${e.message}")
+                            fallBackToPhoneMic()
+                        }
                         if (lifecycleGeneration != sessionGeneration || !desiredRunning) {
                             throw CancellationException("Audio session superseded while recording started")
                         }
@@ -832,6 +838,14 @@ class AudioEngine constructor() {
                                                     channel.send(MessageWrapper(pong = PongMessage(wrapper.ping.timestamp)))
                                                 }
 
+                                                wrapper.playbackAudio?.let { pcSound.push(it.pcm) }
+
+                                                // The PC's own PC sound button: switch, then confirm to the PC.
+                                                wrapper.playback?.let { request ->
+                                                    Logger.i("AudioEngine", "PC asked for PC sound: ${request.enabled}")
+                                                    setPcSoundEnabled(request.enabled)
+                                                }
+
                                                 wrapper.pluginMessage?.let { pm ->
                                                     _pluginMessages.tryEmit(pm)
                                                 }
@@ -854,6 +868,10 @@ class AudioEngine constructor() {
                         }
 
                         channel.send(MessageWrapper(mute = MuteMessage(_isMuted.value)))
+                        pcSound.setCallMode(bluetoothRouter != null)
+                        if (_pcSoundEnabled.value) {
+                            channel.send(MessageWrapper(playback = PlaybackControl(true)))
+                        }
                         // Size raw PCM so the custom header plus worst-case protobuf/FEC metadata stays <= 1472 bytes.
                         val udpSafePayloadSize = UDP_PCM_PAYLOAD_SIZE
                         val bytesPerSample = resolvedAudioFormat.bytesPerSample
@@ -887,6 +905,7 @@ class AudioEngine constructor() {
                         var bluetoothCheckedAt = 0L
                         var bluetoothHealthyAt = SystemClock.elapsedRealtime()
                         var bluetoothAudioFrom = bluetoothHealthyAt + BluetoothMicRouter.SETTLE_MS
+                        var bluetoothReopenedAt = 0L
 
                         while (isActive) {
                             if (writerJob.isCancelled || writerJob.isCompleted) throw Exception("Writer job failed")
@@ -895,10 +914,101 @@ class AudioEngine constructor() {
                                 throw Exception("Heartbeat timeout - server unreachable ($HEARTBEAT_TIMEOUT_MS ms)")
                             }
 
+                            // A different microphone was chosen: swap only the recorder. The sockets and their
+                            // coroutines keep running, so the PC stays connected throughout.
+                            val wantedSource = audioSource
+                            if (wantedSource != sessionAudioSource) {
+                                Logger.i("AudioEngine", "Switching microphone: ${sessionAudioSource.name} -> ${wantedSource.name}")
+                                startStopMutex.withLock {
+                                    if (activeRecorder === sessionRecorder) activeRecorder = null
+                                }
+                                val recorderStopped = stopAndReleaseRecorderAsync(sessionRecorder)
+                                withTimeoutOrNull(STOP_TIMEOUT_MS) {
+                                    recorderStopped?.await()
+                                    true
+                                } ?: throw IllegalStateException(RECORDER_TEARDOWN_BLOCKED_ERROR)
+                                recorder = null
+                                sessionNoiseSuppressor?.release()
+                                sessionAutomaticGainControl?.release()
+                                sessionNoiseSuppressor = null
+                                sessionAutomaticGainControl = null
+                                bluetoothRouter?.release()
+                                bluetoothRouter = null
+
+                                sessionAudioSource = wantedSource
+                                if (wantedSource == AndroidAudioSource.BluetoothHeadset) {
+                                    val context = checkNotNull(ContextHelper.getContext()) { "Application context unavailable" }
+                                    val router = BluetoothMicRouter(context)
+                                    bluetoothRouter = router
+                                    try {
+                                        router.acquire()
+                                    } catch (e: BluetoothMicException) {
+                                        Logger.w("AudioEngine", "Headset microphone unavailable: ${e.message}")
+                                        router.release()
+                                        bluetoothRouter = null
+                                        sessionAudioSource = fallBackToPhoneMic()
+                                    }
+                                }
+
+                                val newRecorder = createRecorder(
+                                    sessionAudioSource, opusSampleRate, androidChannelConfig, androidAudioFormat, minBufSize * 3
+                                )
+                                recorder = newRecorder
+                                startStopMutex.withLock {
+                                    if (lifecycleGeneration != sessionGeneration || !desiredRunning) {
+                                        throw CancellationException("Audio session superseded while switching microphone")
+                                    }
+                                    activeRecorder = newRecorder
+                                    activeEngineOwner.publish(this@AudioEngine, sessionJobIdentity, newRecorder)
+                                }
+                                sessionRecorder = newRecorder
+                                lastRecorder = newRecorder
+                                if (newRecorder.state != AudioRecord.STATE_INITIALIZED) {
+                                    throw IllegalStateException(getString(R.string.errorAudioRecordInitFailed))
+                                }
+                                try {
+                                    if (NoiseSuppressor.isAvailable()) {
+                                        sessionNoiseSuppressor = NoiseSuppressor.create(newRecorder.audioSessionId)
+                                        sessionNoiseSuppressor?.enabled = enableNS
+                                        noiseSuppressor = sessionNoiseSuppressor
+                                    }
+                                    if (AutomaticGainControl.isAvailable()) {
+                                        sessionAutomaticGainControl = AutomaticGainControl.create(newRecorder.audioSessionId)
+                                        sessionAutomaticGainControl?.enabled = enableAGC
+                                        automaticGainControl = sessionAutomaticGainControl
+                                    }
+                                } catch (e: Exception) {
+                                    Logger.w("AudioEngine", "Failed to initialize audio effects: ${e.message}")
+                                }
+                                newRecorder.startRecording()
+                                if (newRecorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                                    throw IllegalStateException("Audio recorder failed to enter recording state")
+                                }
+                                try {
+                                    bluetoothRouter?.awaitRecorderRoute(newRecorder)
+                                } catch (e: BluetoothMicException) {
+                                    Logger.w("AudioEngine", "Headset microphone did not open: ${e.message}")
+                                    fallBackToPhoneMic()
+                                }
+                                pcSound.setCallMode(bluetoothRouter != null)
+
+                                val switchedAt = SystemClock.elapsedRealtime()
+                                lastSuccessfulAudioRead = switchedAt
+                                bluetoothCheckedAt = 0L
+                                bluetoothReopenedAt = 0L
+                                bluetoothHealthyAt = switchedAt
+                                bluetoothAudioFrom = switchedAt + BluetoothMicRouter.SETTLE_MS
+                                opusPendingSamples = 0
+                                Logger.i("AudioEngine", "Microphone is now ${sessionAudioSource.name}; the connection stayed up")
+                                continue
+                            }
+
                             // If the headset drops out, Android silently moves the recorder to the phone
-                            // microphone. Send nothing until the headset is back, then give up.
+                            // microphone. Send nothing and ask for the headset again; after a while, hand
+                            // over to the phone microphone and say so.
                             var bluetoothAudioReady = true
-                            bluetoothRouter?.let { router ->
+                            val router = bluetoothRouter
+                            if (router != null) {
                                 val now = SystemClock.elapsedRealtime()
                                 if (now - bluetoothCheckedAt >= BluetoothMicRouter.CHECK_INTERVAL_MS) {
                                     bluetoothCheckedAt = now
@@ -907,7 +1017,13 @@ class AudioEngine constructor() {
                                     } else {
                                         bluetoothAudioFrom = now + BluetoothMicRouter.SETTLE_MS
                                         if (now - bluetoothHealthyAt > BluetoothMicRouter.LOST_TIMEOUT_MS) {
-                                            throw BluetoothMicException(getString(R.string.errorBluetoothMicLost))
+                                            Logger.w("AudioEngine", "Headset microphone was lost")
+                                            fallBackToPhoneMic()
+                                            continue
+                                        }
+                                        if (now - bluetoothReopenedAt >= BluetoothMicRouter.REOPEN_INTERVAL_MS) {
+                                            bluetoothReopenedAt = now
+                                            router.reopen(sessionRecorder)
                                         }
                                     }
                                 }
@@ -921,12 +1037,12 @@ class AudioEngine constructor() {
                             // 低版本用 ByteBuffer 间接读取 float PCM 数据。
                             if (androidAudioFormat == android.media.AudioFormat.ENCODING_PCM_FLOAT && floatBuffer != null) {
                                 val readFloats = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                    recorder.read(floatBuffer, 0, floatBuffer.size, AudioRecord.READ_NON_BLOCKING)
+                                    sessionRecorder.read(floatBuffer, 0, floatBuffer.size, AudioRecord.READ_NON_BLOCKING)
                                 } else {
                                     // API < 23: 用 ByteBuffer 间接读取 float PCM
                                     val byteBuf = legacyFloatByteBuf!!
                                     byteBuf.clear()
-                                    val readBytes = recorder.read(byteBuf, floatBuffer.size * 4)
+                                    val readBytes = sessionRecorder.read(byteBuf, floatBuffer.size * 4)
                                     if (readBytes > 0) {
                                         byteBuf.rewind()
                                         byteBuf.asFloatBuffer().get(floatBuffer, 0, readBytes / 4)
@@ -946,9 +1062,9 @@ class AudioEngine constructor() {
                                 // [API 21+ 兼容] AudioRecord.read(byte[], int, int, int) 带 READ_NON_BLOCKING 是 API 23+ 才有的，
                                 // 低版本用 3 参数的阻塞版本（无 readMode 参数）。
                                 readBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                    recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
+                                    sessionRecorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
                                 } else {
-                                    recorder.read(buffer, 0, buffer.size)
+                                    sessionRecorder.read(buffer, 0, buffer.size)
                                 }
                                 audioData = if (readBytes > 0) buffer.copyOfRange(0, readBytes) else ByteArray(0)
                             }
@@ -1091,6 +1207,7 @@ class AudioEngine constructor() {
                         connectionComplete.completeExceptionally(CancellationException("Audio session ended before startup completed"))
                         Logger.d("AudioEngine", "Cleaning up resources for generation $sessionGeneration")
                         channel.close()
+                        pcSound.release()
                         val recorderToRelease = recorder
                         val recorderStopCompletion = stopAndReleaseRecorderAsync(recorderToRelease)
                         bluetoothRouter?.release()
@@ -1142,8 +1259,11 @@ class AudioEngine constructor() {
                             }
                         }
 
-                        if (recorderToRelease != null &&
-                            activeEngineOwner.clearIfCurrent(this@AudioEngine, sessionJobIdentity, recorderToRelease)
+                        // While microphones are being swapped there is no live recorder, but the session
+                        // is still registered under the previous one.
+                        val ownedRecorder = lastRecorder
+                        if (ownedRecorder != null &&
+                            activeEngineOwner.clearIfCurrent(this@AudioEngine, sessionJobIdentity, ownedRecorder)
                         ) {
                             stopStreamingNotification()
                             Logger.i("AudioEngine", "AudioEngine stopped")
@@ -1578,38 +1698,40 @@ class AudioEngine constructor() {
             this.audioSource = source
             Logger.d("AudioEngine", "Audio source changed to: ${source.name}")
 
-            if (desiredRunning && _state.value == StreamState.Streaming) {
-                Logger.i("AudioEngine", "Restarting audio stream with new source...")
-                scheduleConfigRestart()
-            }
+            // A running session notices the change in its capture loop and swaps the recorder there.
         }
     }
 
-    private fun scheduleConfigRestart() {
-        val request = ++configRestartRequest
-        configRestartJob?.cancel()
-        configRestartJob = lifecycleScope.launch {
-            val capturedGeneration = startStopMutex.withLock {
-                if (!desiredRunning || request != configRestartRequest) return@launch
-                lifecycleGeneration
-            }
+    /** MicYou BT: the headset microphone cannot be used; continue with the phone's. */
+    private fun fallBackToPhoneMic(): AndroidAudioSource {
+        audioSource = AndroidAudioSource.Mic
+        _headsetMicLost.tryEmit(Unit)
+        return AndroidAudioSource.Mic
+    }
 
+    private fun createRecorder(
+        source: AndroidAudioSource,
+        sampleRate: Int,
+        channelConfig: Int,
+        encoding: Int,
+        bufferSize: Int
+    ): AudioRecord = recorderOwnerGate.create(
+        blockedMessage = { RECORDER_TEARDOWN_BLOCKED_ERROR },
+        discard = { unstarted ->
             try {
-                stopAndWait(userInitiated = false)
-
-                val shouldRestart = startStopMutex.withLock {
-                    desiredRunning &&
-                        lifecycleGeneration == capturedGeneration &&
-                        request == configRestartRequest
-                }
-                if (!shouldRestart) return@launch
-
-                start(savedIp, savedPort, savedMode, true, savedSampleRate, savedChannelCount, savedAudioFormat, savedTransportProtocol)
-            } catch (e: CancellationException) {
-                throw e
+                unstarted.release()
             } catch (e: Exception) {
-                Logger.e("AudioEngine", "Failed to restart audio stream after config change", e)
+                Logger.w("AudioEngine", "Failed to release discarded recorder: ${e.message}")
             }
+        }
+    ) {
+        Logger.d("AudioEngine", "Initializing AudioRecord with source ${source.name} (id=${source.sourceId})")
+        try {
+            AudioRecord(source.sourceId, sampleRate, channelConfig, encoding, bufferSize)
+        } catch (e: Exception) {
+            if (source == AndroidAudioSource.BluetoothHeadset) throw e
+            Logger.w("AudioEngine", "${source.name} failed, falling back to MIC: ${e.message}")
+            AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, channelConfig, encoding, bufferSize)
         }
     }
 

@@ -51,6 +51,12 @@ pub fn set_mute_state(state: State<'_, ServerState>, is_muted: bool) {
 }
 
 #[tauri::command]
+pub async fn set_playback(state: State<'_, ServerState>, enabled: bool) -> Result<(), String> {
+    let controls = state.controls();
+    controls.request_playback(enabled).await
+}
+
+#[tauri::command]
 pub fn set_monitoring(state: State<'_, ServerState>, enabled: bool) {
     state.controls().set_monitoring(enabled);
 }

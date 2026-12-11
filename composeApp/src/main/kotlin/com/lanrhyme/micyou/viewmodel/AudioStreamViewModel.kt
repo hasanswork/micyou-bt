@@ -28,10 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import android.widget.Toast
 import com.lanrhyme.micyou.audio.AndroidAudioSource
-import com.lanrhyme.micyou.audio.BluetoothMicRouter
 import com.lanrhyme.micyou.util.ContextHelper
 import com.lanrhyme.micyou.audio.AudioEngine
 import com.lanrhyme.micyou.audio.AudioFormat
@@ -72,7 +70,8 @@ data class AudioStreamUiState(
     // UDP Warning Dialog State
     val showUdpWarningDialog: Boolean = false,
 
-    val androidAudioSourceName: String = "Mic"
+    val androidAudioSourceName: String = "Mic",
+    val pcSoundEnabled: Boolean = false
 )
 
 class AudioStreamViewModel : ViewModel() {
@@ -145,6 +144,9 @@ class AudioStreamViewModel : ViewModel() {
     val effectiveAudioFormat = if (availableAudioFormats().contains(savedAudioFormat)) savedAudioFormat else defaultAudioFormat()
 
     val savedAndroidAudioSourceName = settings.getString("android_audio_source", "Mic")
+    // The engine starts on the phone mic, so it must be told about a saved choice.
+    _audioEngine.setAudioSource(savedAndroidAudioSourceName)
+    _audioEngine.setPcSoundEnabled(settings.getBoolean("pc_sound", false))
     val savedIsAutoConfig = settings.getBoolean("is_auto_config", true)
 
         _uiState.update {
@@ -195,6 +197,23 @@ class AudioStreamViewModel : ViewModel() {
         auxiliaryScope.launch {
             _audioEngine.isMuted.collect { muted ->
                 _uiState.update { it.copy(isMuted = muted) }
+            }
+        }
+
+        auxiliaryScope.launch {
+            _audioEngine.headsetMicLost.collect {
+                setAndroidAudioSource(AndroidAudioSource.Mic.name)
+                ContextHelper.getContext()?.let { context ->
+                    Toast.makeText(context, context.getString(R.string.headsetGoneUsingPhoneMic), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        // Changed here or from the PC
+        auxiliaryScope.launch {
+            _audioEngine.pcSoundEnabled.collect { enabled ->
+                _uiState.update { it.copy(pcSoundEnabled = enabled) }
+                settings.putBoolean("pc_sound", enabled)
             }
         }
 
@@ -466,6 +485,8 @@ class AudioStreamViewModel : ViewModel() {
         _audioEngine.setAudioSource(sourceName)
     }
 
+    fun togglePcSound() = _audioEngine.setPcSoundEnabled(!_uiState.value.pcSoundEnabled)
+
     fun setAutoConfig(enabled: Boolean) {
         _uiState.update { it.copy(isAutoConfig = enabled) }
         settings.putBoolean("is_auto_config", enabled)
@@ -519,22 +540,6 @@ class AudioStreamViewModel : ViewModel() {
         // asynchronously and can still read Connecting right after a success.
         val state = _audioEngine.currentStreamState()
         return state == StreamState.Streaming || state == StreamState.Connecting
-    }
-
-    /**
-     * MicYou BT: if the headset mic was chosen but the headphones are no longer connected
-     * (switched off, out of range, back in the case), reconnect with the phone mic instead of
-     * failing every attempt. The user taps Headphone again once the headphones are back.
-     */
-    private suspend fun fallBackToPhoneMicIfHeadsetGone() {
-        if (_uiState.value.androidAudioSourceName != AndroidAudioSource.BluetoothHeadset.name) return
-        val context = ContextHelper.getContext() ?: return
-        if (BluetoothMicRouter(context).hasHeadset()) return
-        Logger.w("AudioStreamViewModel", "Bluetooth headset is gone; reconnecting with the phone microphone")
-        setAndroidAudioSource(AndroidAudioSource.Mic.name)
-        withContext(Dispatchers.Main) {
-            Toast.makeText(context, context.getString(R.string.headsetGoneUsingPhoneMic), Toast.LENGTH_LONG).show()
-        }
     }
 
     private fun cancelAutoReconnect() {
@@ -597,7 +602,6 @@ class AudioStreamViewModel : ViewModel() {
 
                 attempt++
                 Logger.i("AudioStreamViewModel", "Auto reconnect attempt $attempt/$retries (round $round)")
-                fallBackToPhoneMicIfHeadsetGone()
                 try {
                     startStreamInternal(autoReconnectAttempt = true)
                 } catch (e: kotlinx.coroutines.CancellationException) {

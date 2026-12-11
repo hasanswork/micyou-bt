@@ -178,6 +178,25 @@ impl Controls {
         }
     }
 
+    /// MicYou BT: ask the phone to switch PC sound on or off. The phone owns
+    /// the setting and answers with the request that starts or stops it.
+    pub async fn request_playback(&self, enabled: bool) -> Result<(), String> {
+        let sender = self
+            .active_connection
+            .lock()
+            .await
+            .as_ref()
+            .map(|connection| connection.sender.clone())
+            .ok_or("no phone is connected")?;
+        sender
+            .send(MessageWrapper {
+                playback: Some(micyou_protocol::micyou::PlaybackControl { enabled }),
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     pub fn is_monitoring(&self) -> bool {
         self.is_monitoring.load(Ordering::Relaxed)
     }

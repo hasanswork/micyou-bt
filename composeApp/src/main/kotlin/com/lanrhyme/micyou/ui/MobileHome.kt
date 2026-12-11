@@ -50,6 +50,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,12 +61,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Extension
@@ -791,6 +794,7 @@ private fun MainControlCard(
 
 // ==================== Bottom Bar ====================
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun MobileBottomBar(
     state: AppUiState,
@@ -812,7 +816,11 @@ private fun MobileBottomBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 MobileMuteButton(
                     isMuted = state.isMuted,
                     onToggle = { viewModel.toggleMute() }
@@ -833,6 +841,10 @@ private fun MobileBottomBar(
                     selected = !usesHeadset,
                     enabled = canSwitchMic,
                     onClick = { viewModel.usePhoneMic() }
+                )
+                MobilePcSoundButton(
+                    enabled = state.pcSoundEnabled,
+                    onToggle = { viewModel.togglePcSound() }
                 )
                 // 仅在桌面端确认存在 soundpad 插件（hello 有回包）后出现
                 if (soundPad.available) {
@@ -860,6 +872,45 @@ private fun MobileBottomBar(
                 color = dotColor,
                 modifier = Modifier.size(8.dp).scale(dotPulse)
             ) {}
+        }
+    }
+}
+
+/** Plays the PC's sound in the headphones. Independent of which microphone is in use. */
+@Composable
+private fun MobilePcSoundButton(enabled: Boolean, onToggle: () -> Unit) {
+    val bgColor by animateColorAsState(
+        targetValue = if (enabled) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainerHighest,
+        animationSpec = tween(200)
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (enabled) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(200)
+    )
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = bgColor,
+        modifier = Modifier.toggleable(value = enabled, role = Role.Switch, onValueChange = { onToggle() })
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                Icons.Rounded.Computer,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                stringResource(if (enabled) R.string.pcSoundOnLabel else R.string.pcSoundOffLabel),
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1
+            )
         }
     }
 }

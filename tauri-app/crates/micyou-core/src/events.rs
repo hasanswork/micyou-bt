@@ -36,6 +36,16 @@ pub trait ServerEvents: Send + Sync + 'static {
     fn aec_status_changed(&self, status: AecStatus);
     fn monitoring_state_changed(&self, enabled: bool);
     fn plugin_download_progress(&self, progress: DownloadProgress);
+    /// MicYou BT: PC sound to the phone was switched, or its capture changed.
+    fn playback_changed(&self, _status: PlaybackStatus) {}
+}
+
+#[derive(serde::Serialize, Clone, Debug, Default)]
+pub struct PlaybackStatus {
+    pub enabled: bool,
+    /// The output device whose sound is being sent.
+    pub device: Option<String>,
+    pub error: Option<String>,
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
