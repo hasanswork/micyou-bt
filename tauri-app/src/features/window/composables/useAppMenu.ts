@@ -10,7 +10,6 @@ export interface AppMenuState {
   windowVisible: boolean;
   isStreaming: boolean;
   isMuted: boolean;
-  isMonitoring: boolean;
   pocketMode: boolean;
   /**
    * The bind address is a per-run choice, so the submenu needs the mode, the
@@ -31,7 +30,6 @@ export interface AppMenuCallbacks {
   onToggleStream: () => void | Promise<void>;
   onToggleWindow: () => void | Promise<void>;
   onToggleMute: () => void | Promise<void>;
-  onToggleMonitoring: () => void | Promise<void>;
   onMode: (mode: string) => void | Promise<void>;
   /** `ip` is empty when `auto` is set, matching the window's selectIp("", true). */
   onInterface: (ip: string, auto: boolean) => void | Promise<void>;
@@ -59,7 +57,6 @@ export const MENU_ID_SETTINGS = `${APP_MENU_ID_PREFIX}settings`;
 export const MENU_ID_TOGGLE_STREAM = `${APP_MENU_ID_PREFIX}toggle_stream`;
 export const MENU_ID_TOGGLE_WINDOW = `${APP_MENU_ID_PREFIX}toggle_window`;
 export const MENU_ID_MUTE = `${APP_MENU_ID_PREFIX}mute`;
-export const MENU_ID_MONITORING = `${APP_MENU_ID_PREFIX}monitoring`;
 export const MENU_ID_POCKET = `${APP_MENU_ID_PREFIX}pocket`;
 export const MENU_ID_SWITCH_CLI = `${APP_MENU_ID_PREFIX}switch_cli`;
 export const MENU_ID_SWITCH_TUI = `${APP_MENU_ID_PREFIX}switch_tui`;
@@ -221,12 +218,6 @@ export function appMenuFromI18n(t: (key: string) => string, state: AppMenuState)
           id: MENU_ID_MUTE,
           label: t('menu.mute'),
           checked: state.isMuted,
-        },
-        {
-          kind: 'check',
-          id: MENU_ID_MONITORING,
-          label: t('menu.monitoring'),
-          checked: state.isMonitoring,
         },
       ],
     },
@@ -390,9 +381,6 @@ export function useAppMenu(callbacks: AppMenuCallbacks, state: Ref<AppMenuState>
             break;
           case MENU_ID_MUTE:
             void callbacks.onToggleMute();
-            break;
-          case MENU_ID_MONITORING:
-            void callbacks.onToggleMonitoring();
             break;
           case MENU_ID_POCKET:
             void callbacks.onTogglePocket();

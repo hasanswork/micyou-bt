@@ -201,7 +201,13 @@ impl Controls {
         self.is_monitoring.load(Ordering::Relaxed)
     }
 
+    /// MicYou BT: listening to your own microphone was removed, so a plugin
+    /// asking for it is refused.
     pub fn set_monitoring(&self, enabled: bool) {
+        if enabled {
+            log::info!("[Audio] Microphone monitoring is not available in MicYou BT");
+            return;
+        }
         self.is_monitoring.store(enabled, Ordering::Relaxed);
         self.audio_output.set_monitoring(enabled);
         self.events.monitoring_state_changed(enabled);

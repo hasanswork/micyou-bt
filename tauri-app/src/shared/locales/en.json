@@ -115,7 +115,7 @@
       "on": "PC sound: on",
       "error": "PC sound: problem",
       "hint": "Play this PC's sound in the headphones connected to your phone",
-      "sending": "Sending the sound of {device} to your phone"
+      "sending": "Sending the sound of {device} to your phone (not your mic)"
     }
   },
   "settings": {

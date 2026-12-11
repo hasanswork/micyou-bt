@@ -57,11 +57,6 @@ pub async fn set_playback(state: State<'_, ServerState>, enabled: bool) -> Resul
 }
 
 #[tauri::command]
-pub fn set_monitoring(state: State<'_, ServerState>, enabled: bool) {
-    state.controls().set_monitoring(enabled);
-}
-
-#[tauri::command]
 pub fn set_spectrum_streaming(state: State<'_, ServerState>, enabled: bool) {
     state.set_spectrum_streaming(enabled);
 }

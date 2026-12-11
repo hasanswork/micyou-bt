@@ -31,7 +31,7 @@ pub const SYSTEM_AUDIO_BLOCK_BYTES: usize = SYSTEM_AUDIO_RATE / 50 * SYSTEM_AUDI
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SystemAudioStatus {
-    /// Capturing from the named output device.
+    /// Capturing from the named source.
     Capturing(String),
     Failed(String),
 }
@@ -98,8 +98,8 @@ fn run(
 
     let _ = wasapi::initialize_mta();
     while active.load(Ordering::Relaxed) {
-        // Returns Ok when stopped or when Windows switched to another device.
-        if let Err(error) = capture_default_device(active, &mut on_block, &on_status) {
+        // Returns Ok only when stopped.
+        if let Err(error) = capture_other_apps(active, &mut on_block, &on_status) {
             log::error!("[SystemAudio] Capture failed: {error}");
             on_status(SystemAudioStatus::Failed(error.to_string()));
             for _ in 0..20 {
@@ -114,24 +114,20 @@ fn run(
     log::info!("[SystemAudio] Capture stopped");
 }
 
+/// Everything Windows plays, on any device, except this process. MicYou itself
+/// plays the phone's microphone into the virtual cable, so capturing a device
+/// could send the user their own voice; there is deliberately no fallback to that.
 #[cfg(target_os = "windows")]
-fn capture_default_device(
+fn capture_other_apps(
     active: &AtomicBool,
     on_block: &mut impl FnMut(Vec<u8>),
     on_status: &impl Fn(SystemAudioStatus),
 ) -> Result<(), Box<dyn std::error::Error>> {
     use std::collections::VecDeque;
-    use std::time::{Duration, Instant};
-    use wasapi::{DeviceEnumerator, Direction, SampleType, StreamMode, WasapiError, WaveFormat};
+    use wasapi::{AudioClient, Direction, SampleType, StreamMode, WasapiError, WaveFormat};
 
-    const DEVICE_CHECK_INTERVAL: Duration = Duration::from_secs(1);
-
-    let enumerator = DeviceEnumerator::new()?;
-    let device = enumerator.get_default_device(&Direction::Render)?;
-    let device_id = device.get_id()?;
-    let device_name = device.get_friendlyname().unwrap_or_default();
-
-    let mut client = device.get_iaudioclient()?;
+    // `false` selects PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE.
+    let mut client = AudioClient::new_application_loopback_client(std::process::id(), false)?;
     let format = WaveFormat::new(
         16,
         16,
@@ -140,8 +136,6 @@ fn capture_default_device(
         SYSTEM_AUDIO_CHANNELS,
         None,
     );
-    // Capture on a render device is loopback; autoconvert lets Windows bring
-    // any device format to ours.
     client.initialize_client(
         &format,
         &Direction::Capture,
@@ -153,11 +147,10 @@ fn capture_default_device(
     let event = client.set_get_eventhandle()?;
     let capture = client.get_audiocaptureclient()?;
     client.start_stream()?;
-    log::info!("[SystemAudio] Capturing from '{device_name}'");
-    on_status(SystemAudioStatus::Capturing(device_name));
+    log::info!("[SystemAudio] Capturing every app except MicYou");
+    on_status(SystemAudioStatus::Capturing("this PC".into()));
 
     let mut pending: VecDeque<u8> = VecDeque::new();
-    let mut device_checked = Instant::now();
     while active.load(Ordering::Relaxed) {
         while capture.get_next_packet_size()?.unwrap_or(0) > 0 {
             let start = pending.len();
@@ -173,14 +166,6 @@ fn capture_default_device(
             // No event while nothing is playing.
             Ok(()) | Err(WasapiError::EventTimeout) => {}
             Err(error) => return Err(error.into()),
-        }
-        if device_checked.elapsed() >= DEVICE_CHECK_INTERVAL {
-            device_checked = Instant::now();
-            let current = enumerator.get_default_device(&Direction::Render)?.get_id()?;
-            if current != device_id {
-                log::info!("[SystemAudio] The default output device changed");
-                break;
-            }
         }
     }
     client.stop_stream()?;
@@ -205,11 +190,10 @@ mod tests {
         assert_eq!(pending.len(), 10);
     }
 
-    /// Opens the machine's real output device. Run by hand or in CI, where a
-    /// missing sound card is reported rather than failed.
+    /// Opens the real capture. A machine that cannot do it reports a failure.
     #[test]
     #[cfg(target_os = "windows")]
-    fn reports_a_status_for_the_default_device() {
+    fn reports_a_status() {
         let (tx, rx) = std::sync::mpsc::channel();
         let capture = SystemAudioCapture::start(|_| {}, move |status| {
             let _ = tx.send(status);

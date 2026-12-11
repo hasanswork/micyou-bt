@@ -1,5 +1,4 @@
 import { ref, onMounted } from 'vue';
-import { useStorage } from '@vueuse/core';
 import { command, onEvent, type AudioMetrics, type PlaybackStatus } from '@/platform';
 import { useListeners } from '@/shared/lib/listeners';
 
@@ -16,8 +15,6 @@ export function useAudio() {
   // Real-time audio performance and network statistics
   const audioMetrics = ref<AudioMetrics | null>(null);
   
-  // Real-time audio earback / monitoring status (listening to own voice via speaker)
-  const isMonitoringEnabled = ref(false);
 
   // MicYou BT: whether this PC's sound is being sent to the phone
   const playback = ref<PlaybackStatus>({ enabled: false });
@@ -27,10 +24,6 @@ export function useAudio() {
   
   // Flag indicating if the UDP port fallback warning should be displayed
   const showUdpWarning = ref(false);
-
-  // Flag and storage for earback / monitoring warning dialog
-  const showMonitoringWarning = ref(false);
-  const dontShowMonitoringWarning = useStorage('micyou_dont_show_monitoring_warning', false);
 
   const track = useListeners();
 
@@ -46,46 +39,6 @@ export function useAudio() {
       console.error('set_mute_state failed:', e);
       isMuted.value = !newVal;
     }
-  }
-
-  /**
-   * Direct execution of monitoring state change
-   */
-  async function executeSetMonitoring(enabled: boolean) {
-    isMonitoringEnabled.value = enabled;
-    try {
-      await command('set_monitoring', { enabled });
-    } catch (e) {
-      console.error('set_monitoring failed:', e);
-      isMonitoringEnabled.value = !enabled;
-    }
-  }
-
-  /**
-   * Toggles real-time audio monitoring / earback with warning prompt on enable
-   */
-  function toggleMonitoringEnabled() {
-    if (isMonitoringEnabled.value) {
-      void executeSetMonitoring(false);
-    } else {
-      if (dontShowMonitoringWarning.value) {
-        void executeSetMonitoring(true);
-      } else {
-        showMonitoringWarning.value = true;
-      }
-    }
-  }
-
-  function handleMonitoringWarningConfirm(dontAskAgain: boolean) {
-    if (dontAskAgain) {
-      dontShowMonitoringWarning.value = true;
-    }
-    showMonitoringWarning.value = false;
-    void executeSetMonitoring(true);
-  }
-
-  function handleMonitoringWarningCancel() {
-    showMonitoringWarning.value = false;
   }
 
   /**
@@ -108,12 +61,9 @@ export function useAudio() {
         audioMetrics.value = payload;
         if (payload.bitrate > 0) hideUdpWarning();
       })),
-      // Mute and monitoring changes made from other surfaces (tray, CLI, phone)
+      // Mute changes made from other surfaces (tray, CLI, phone)
       track(onEvent('mute-state-changed', (payload) => {
         isMuted.value = payload;
-      })),
-      track(onEvent('monitoring-enabled-changed', (payload) => {
-        isMonitoringEnabled.value = payload;
       })),
       // The firewall likely blocks the UDP audio port
       track(onEvent('udp_audio_warning', () => {
@@ -147,15 +97,10 @@ export function useAudio() {
     togglePlayback,
     audioLevel,
     isMuted,
-    isMonitoringEnabled,
     audioMetrics,
     showMonitoringPanel,
     showUdpWarning,
-    showMonitoringWarning,
     toggleMute,
-    toggleMonitoringEnabled,
-    handleMonitoringWarningConfirm,
-    handleMonitoringWarningCancel,
     toggleMonitoring,
   };
 }

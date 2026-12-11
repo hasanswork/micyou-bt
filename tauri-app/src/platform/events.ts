@@ -13,7 +13,6 @@ export interface AppEvents {
   'audio-spectrum': SpectrumPayload;
   'aec-status-changed': AecStatus;
   'mute-state-changed': boolean;
-  'monitoring-enabled-changed': boolean;
   /** MicYou BT: PC sound to the phone was switched, or its capture changed. */
   'playback-changed': PlaybackStatus;
   'web-client-count': number;

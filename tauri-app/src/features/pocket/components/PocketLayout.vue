@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import {
   Link, Unlink, RefreshCw, Globe, ChevronDown, MoreHorizontal,
-  VolumeX, Volume2, Headphones, Loader2, Wifi, Mic, Settings, CheckCircle2, Minus, X,
+  VolumeX, Volume2, Loader2, Wifi, Mic, Settings, CheckCircle2, Minus, X,
 } from '@lucide/vue';
 import type { ConnectionMode } from '@/features/connection/composables/useServer';
 import type { NetworkInterfaceInfo } from '@/platform';
@@ -17,7 +17,6 @@ const props = defineProps<{
   selectedIp: string;
   networkInterfaces: NetworkInterfaceInfo[];
   isMuted: boolean;
-  isMonitoringEnabled: boolean;
   isMacOS: boolean;
 }>();
 
@@ -28,7 +27,6 @@ const emit = defineEmits<{
   updatePort: [port: number];
   updateWebPort: [port: number];
   toggleMute: [];
-  toggleMonitoringEnabled: [];
   openSettings: [];
   minimize: [];
   close: [];
@@ -140,18 +138,6 @@ const portValue = (e: Event) => Number((e.target as HTMLInputElement).value);
       >
         <VolumeX v-if="isMuted" class="w-4 h-4 text-error" />
         <Volume2 v-else class="w-4 h-4 text-on-surface-variant" />
-      </button>
-
-      <div class="w-px h-4 bg-outline/20 shrink-0 pointer-events-none" />
-
-      <!-- Earback / Monitoring -->
-      <button
-        @click="emit('toggleMonitoringEnabled')"
-        class="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-90 shrink-0"
-        :class="isMonitoringEnabled ? 'bg-primary/20 text-primary' : 'hover:bg-surface-variant/60 text-on-surface-variant'"
-        :title="isMonitoringEnabled ? $t('app.status.disableEarback') : $t('app.status.enableEarback')"
-      >
-        <Headphones class="w-4 h-4" />
       </button>
 
       <div class="w-px h-4 bg-outline/20 shrink-0 pointer-events-none" />

@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n';
 import { 
   Mic, Wifi, Globe, ChevronDown, CheckCircle2, Settings, 
   Link, Unlink, RefreshCw, ActivitySquare as MonitoringIcon, X, Minus, 
-  VolumeX, Volume2, Headphones, QrCode as QrCodeIcon, Loader2, Check, Smartphone, MonitorSpeaker 
+  VolumeX, Volume2, QrCode as QrCodeIcon, Loader2, Check, Smartphone, MonitorSpeaker 
 } from '@lucide/vue';
 
 // Composables managing server connection, audio, theme, window, and system tray
@@ -32,7 +32,6 @@ import OnboardingWizard from './features/onboarding/components/OnboardingWizard.
 import PocketLayout from './features/pocket/components/PocketLayout.vue';
 import CloseConfirmDialog from './features/window/components/CloseConfirmDialog.vue';
 import UdpWarningDialog from './features/connection/components/UdpWarningDialog.vue';
-import MonitoringWarningDialog from './features/audio/components/MonitoringWarningDialog.vue';
 
 // Raw asset content and animation utilities
 import appIconSvg from './shared/assets/app_icon.svg?raw';
@@ -238,7 +237,6 @@ const appMenuState = computed<AppMenuState>(() => ({
   windowVisible: !win.isHidden.value,
   isStreaming: streamingRef.value,
   isMuted: audio.isMuted.value,
-  isMonitoring: audio.isMonitoringEnabled.value,
   pocketMode: pocketMode.value,
   connectionMode: server.connectionMode.value,
   isAutoBind: server.isAutoBind.value,
@@ -271,7 +269,6 @@ useAppMenu(
       }
     },
     onToggleMute: () => audio.toggleMute(),
-    onToggleMonitoring: () => audio.toggleMonitoringEnabled(),
     onMode: (mode) => {
       server.connectionMode.value = mode as ConnectionMode;
     },
@@ -319,8 +316,7 @@ const pocketModalOpen = computed(
     server.showQrDialog.value ||
     server.showDeviceSelector.value ||
     server.showIpSwitchConfirm.value ||
-    audio.showUdpWarning.value ||
-    audio.showMonitoringWarning.value,
+    audio.showUdpWarning.value,
 );
 
 // Window sizing. Full mode is a fixed 800x600 window; pocket mode follows its
@@ -556,7 +552,6 @@ const guideColorClass = computed(() => {
           :selectedIp="server.selectedIp.value"
           :networkInterfaces="server.networkInterfaces.value"
           :isMuted="audio.isMuted.value"
-          :isMonitoringEnabled="audio.isMonitoringEnabled.value"
           :isMacOS="isMacOS"
           @toggleStream="toggleStreaming"
           @selectIp="(ip, auto) => server.selectIp(ip, auto)"
@@ -564,7 +559,6 @@ const guideColorClass = computed(() => {
           @updatePort="p => server.serverPort.value = p"
           @updateWebPort="p => server.webPort.value = p"
           @toggleMute="audio.toggleMute"
-          @toggleMonitoringEnabled="audio.toggleMonitoringEnabled"
           @openSettings="openSettings"
           @minimize="win.minimizeWindow"
           @close="win.requestClose"
@@ -825,15 +819,6 @@ const guideColorClass = computed(() => {
             <Volume2 v-else class="w-4 h-4" />
           </button>
 
-          <button
-            @click="audio.toggleMonitoringEnabled()"
-            class="w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-90"
-            :class="audio.isMonitoringEnabled.value ? 'bg-primary/20 text-primary hover:bg-primary/30 ring-2 ring-primary/40' : 'bg-surface-variant/40 hover:bg-surface-variant text-on-surface-variant'"
-            :title="audio.isMonitoringEnabled.value ? $t('app.status.disableEarback') : $t('app.status.enableEarback')"
-          >
-            <Headphones class="w-4 h-4" />
-          </button>
-
           <button @click="audio.showMonitoringPanel.value = !audio.showMonitoringPanel.value" class="w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-90" :class="audio.showMonitoringPanel.value ? 'bg-primary/20 text-primary hover:bg-primary/30' : 'bg-surface-variant/40 hover:bg-surface-variant text-on-surface-variant'" :title="$t('app.monitoring.title')">
             <MonitoringIcon class="w-4 h-4" />
           </button>
@@ -851,13 +836,6 @@ const guideColorClass = computed(() => {
       :show="audio.showUdpWarning.value"
       :port="Number(server.serverPort.value) + 1"
       @close="audio.showUdpWarning.value = false"
-    />
-
-    <MonitoringWarningDialog
-      :show="audio.showMonitoringWarning.value"
-      @confirm="audio.handleMonitoringWarningConfirm"
-      @cancel="audio.handleMonitoringWarningCancel"
-      @update:show="val => audio.showMonitoringWarning.value = val"
     />
 
     <CloseConfirmDialog v-model:show="win.showCloseConfirm.value" @select="win.handleCloseSelect" />
