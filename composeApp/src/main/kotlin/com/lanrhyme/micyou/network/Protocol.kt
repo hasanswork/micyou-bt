@@ -224,7 +224,7 @@ fun calculateUdpPort(tcpPort: Int): Int {
 /** 判断 MessageWrapper 是否包含控制消息（应通过 TCP 发送） */
 fun MessageWrapper.hasControlMessage(): Boolean {
     return connect != null || mute != null || ping != null || pong != null || pluginMessage != null ||
-        playback != null
+        playback != null || micSource != null
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -248,7 +248,18 @@ data class MessageWrapper(
     @ProtoNumber(100)
     val playback: PlaybackControl? = null,
     @ProtoNumber(101)
-    val playbackAudio: PlaybackAudio? = null
+    val playbackAudio: PlaybackAudio? = null,
+    @ProtoNumber(102)
+    val micSource: MicSource? = null
+)
+
+/** Phone to PC: the microphone now in use. PC to phone: ask the phone to change it. */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class MicSource(
+    /** True for the Bluetooth headset's microphone, false for the phone's. */
+    @ProtoNumber(1)
+    val headset: Boolean = false
 )
 
 /** Phone to PC: start or stop sending PC sound. PC to phone: ask the phone to switch it. */

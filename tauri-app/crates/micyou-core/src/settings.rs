@@ -197,6 +197,25 @@ impl Controls {
             .map_err(|e| e.to_string())
     }
 
+    /// MicYou BT: ask the phone to use its headset's microphone or its own.
+    /// The phone answers with the microphone it ended up with.
+    pub async fn request_mic_source(&self, headset: bool) -> Result<(), String> {
+        let sender = self
+            .active_connection
+            .lock()
+            .await
+            .as_ref()
+            .map(|connection| connection.sender.clone())
+            .ok_or("no phone is connected")?;
+        sender
+            .send(MessageWrapper {
+                mic_source: Some(micyou_protocol::micyou::MicSource { headset }),
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     pub fn is_monitoring(&self) -> bool {
         self.is_monitoring.load(Ordering::Relaxed)
     }

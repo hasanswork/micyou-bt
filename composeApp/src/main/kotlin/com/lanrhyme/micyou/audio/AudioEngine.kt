@@ -97,6 +97,7 @@ import com.lanrhyme.micyou.viewmodel.StreamState
 import com.lanrhyme.micyou.viewmodel.TransportProtocol
 import com.lanrhyme.micyou.network.hasControlMessage
 import com.lanrhyme.micyou.network.MuteMessage
+import com.lanrhyme.micyou.network.MicSource
 import com.lanrhyme.micyou.network.PlaybackControl
 import com.lanrhyme.micyou.network.PluginMessage
 import com.lanrhyme.micyou.network.PongMessage
@@ -369,6 +370,13 @@ class AudioEngine constructor() {
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     val headsetMicLost: SharedFlow<Unit> = _headsetMicLost.asSharedFlow()
+
+    // MicYou BT: the PC asked for the headset microphone (true) or the phone's (false).
+    private val _micSourceRequests = MutableSharedFlow<Boolean>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val micSourceRequests: SharedFlow<Boolean> = _micSourceRequests.asSharedFlow()
 
     // MicYou BT: whether PC sound is wanted on this phone.
     private val _pcSoundEnabled = MutableStateFlow(false)
@@ -846,6 +854,11 @@ class AudioEngine constructor() {
                                                     setPcSoundEnabled(request.enabled)
                                                 }
 
+                                                wrapper.micSource?.let { request ->
+                                                    Logger.i("AudioEngine", "PC asked for the ${if (request.headset) "headset" else "phone"} microphone")
+                                                    _micSourceRequests.tryEmit(request.headset)
+                                                }
+
                                                 wrapper.pluginMessage?.let { pm ->
                                                     _pluginMessages.tryEmit(pm)
                                                 }
@@ -869,6 +882,7 @@ class AudioEngine constructor() {
 
                         channel.send(MessageWrapper(mute = MuteMessage(_isMuted.value)))
                         pcSound.setCallMode(bluetoothRouter != null)
+                        channel.send(MessageWrapper(micSource = MicSource(bluetoothRouter != null)))
                         if (_pcSoundEnabled.value) {
                             channel.send(MessageWrapper(playback = PlaybackControl(true)))
                         }
@@ -991,6 +1005,7 @@ class AudioEngine constructor() {
                                     fallBackToPhoneMic()
                                 }
                                 pcSound.setCallMode(bluetoothRouter != null)
+                                channel.send(MessageWrapper(micSource = MicSource(bluetoothRouter != null)))
 
                                 val switchedAt = SystemClock.elapsedRealtime()
                                 lastSuccessfulAudioRead = switchedAt

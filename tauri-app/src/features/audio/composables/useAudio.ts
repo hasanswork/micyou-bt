@@ -18,6 +18,9 @@ export function useAudio() {
 
   // MicYou BT: whether this PC's sound is being sent to the phone
   const playback = ref<PlaybackStatus>({ enabled: false });
+
+  // MicYou BT: whether the phone uses its headset's microphone; null until the phone says
+  const headsetMic = ref<boolean | null>(null);
   
   // Flag showing/hiding the monitoring panel
   const showMonitoringPanel = ref(false);
@@ -69,16 +72,21 @@ export function useAudio() {
       track(onEvent('udp_audio_warning', () => {
         if (!isMuted.value) showUdpWarning.value = true;
       })),
+      track(onEvent('mic-source-changed', (payload) => {
+        headsetMic.value = payload;
+      })),
       track(onEvent('playback-changed', (payload) => {
         playback.value = payload;
       })),
       track(onEvent('device-disconnected', () => {
         hideUdpWarning();
         playback.value = { enabled: false };
+        headsetMic.value = null;
       })),
       track(onEvent('server-stopped', () => {
         hideUdpWarning();
         playback.value = { enabled: false };
+        headsetMic.value = null;
       })),
     ]).catch((e) => console.error('Failed to listen for audio events:', e));
   });
@@ -92,7 +100,19 @@ export function useAudio() {
     }
   }
 
+  /** The phone confirms with `mic-source-changed`, so nothing changes here yet. */
+  async function setHeadsetMic(headset: boolean) {
+    if (headsetMic.value === headset) return;
+    try {
+      await command('set_mic_source', { headset });
+    } catch (e) {
+      console.error('Failed to switch the microphone:', e);
+    }
+  }
+
   return {
+    headsetMic,
+    setHeadsetMic,
     playback,
     togglePlayback,
     audioLevel,

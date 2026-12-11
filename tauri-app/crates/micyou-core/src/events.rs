@@ -38,6 +38,8 @@ pub trait ServerEvents: Send + Sync + 'static {
     fn plugin_download_progress(&self, progress: DownloadProgress);
     /// MicYou BT: PC sound to the phone was switched, or its capture changed.
     fn playback_changed(&self, _status: PlaybackStatus) {}
+    /// MicYou BT: the phone now uses its headset's microphone (true) or its own.
+    fn mic_source_changed(&self, _headset: bool) {}
 }
 
 #[derive(serde::Serialize, Clone, Debug, Default)]

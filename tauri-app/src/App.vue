@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n';
 import { 
   Mic, Wifi, Globe, ChevronDown, CheckCircle2, Settings, 
   Link, Unlink, RefreshCw, ActivitySquare as MonitoringIcon, X, Minus, 
-  VolumeX, Volume2, QrCode as QrCodeIcon, Loader2, Check, Smartphone, MonitorSpeaker 
+  VolumeX, Volume2, Headphones, Music, QrCode as QrCodeIcon, Loader2, Check, Smartphone, MonitorSpeaker 
 } from '@lucide/vue';
 
 // Composables managing server connection, audio, theme, window, and system tray
@@ -507,6 +507,14 @@ const guideButtonLabel = computed(() => {
   if (st === 'starting') return t('app.guide.buttonStarting');
   return t('app.guide.buttonStop');
 });
+const micChoices = [
+  { key: 'music', headset: false, icon: Music },
+  { key: 'headphone', headset: true, icon: Headphones },
+] as const;
+// An older phone app never reports its microphone, so the choice stays off.
+const micSourceReady = computed(
+  () => server.serverState.value === 'streaming' && audio.headsetMic.value !== null,
+);
 const playbackLabel = computed(() => {
   const playback = audio.playback.value;
   if (playback.error) return t('app.playback.error');
@@ -795,6 +803,31 @@ const guideColorClass = computed(() => {
         </div>
 
         <div class="flex items-center gap-2 pr-1">
+          <!-- MicYou BT: which microphone the phone uses -->
+          <div
+            v-if="server.connectionMode.value !== 'web'"
+            role="radiogroup"
+            :aria-label="$t('app.micSource.label')"
+            class="h-10 p-1 rounded-full flex items-center gap-1 bg-surface-variant/40"
+            :class="micSourceReady ? '' : 'opacity-50'"
+            :title="micSourceReady ? '' : $t('app.micSource.unavailable')"
+          >
+            <button
+              v-for="choice in micChoices"
+              :key="choice.key"
+              role="radio"
+              :aria-checked="audio.headsetMic.value === choice.headset"
+              :disabled="!micSourceReady"
+              @click="audio.setHeadsetMic(choice.headset)"
+              class="h-8 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold transition-colors duration-300 disabled:cursor-not-allowed"
+              :class="audio.headsetMic.value === choice.headset ? 'bg-primary text-on-primary' : 'text-on-surface-variant enabled:hover:bg-surface-variant'"
+              :title="$t(`app.micSource.${choice.key}Hint`)"
+            >
+              <component :is="choice.icon" class="w-4 h-4 shrink-0" />
+              <span>{{ $t(`app.micSource.${choice.key}`) }}</span>
+            </button>
+          </div>
+
           <!-- MicYou BT: PC sound in the phone's headphones -->
           <button
             v-if="server.connectionMode.value !== 'web'"

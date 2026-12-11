@@ -209,6 +209,14 @@ class AudioStreamViewModel : ViewModel() {
             }
         }
 
+        auxiliaryScope.launch {
+            _audioEngine.micSourceRequests.collect { headset ->
+                // Without a headset the engine falls back to the phone mic and says so.
+                val source = if (headset) AndroidAudioSource.BluetoothHeadset else AndroidAudioSource.Mic
+                setAndroidAudioSource(source.name)
+            }
+        }
+
         // Changed here or from the PC
         auxiliaryScope.launch {
             _audioEngine.pcSoundEnabled.collect { enabled ->

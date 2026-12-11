@@ -15,6 +15,8 @@ export interface AppEvents {
   'mute-state-changed': boolean;
   /** MicYou BT: PC sound to the phone was switched, or its capture changed. */
   'playback-changed': PlaybackStatus;
+  /** MicYou BT: the phone uses its headset's microphone (true) or its own. */
+  'mic-source-changed': boolean;
   'web-client-count': number;
   udp_audio_warning: unknown;
   'virtual-audio-install-progress': string;

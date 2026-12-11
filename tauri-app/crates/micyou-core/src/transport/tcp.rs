@@ -745,6 +745,13 @@ async fn handle_client(
             if takeover_token.is_cancelled() {
                 break;
             }
+            if let Some(source) = message.mic_source.as_ref() {
+                log::info!(
+                    "[Mic] The phone is using its {} microphone",
+                    if source.headset { "headset's" } else { "own" }
+                );
+                events.mic_source_changed(source.headset);
+            }
             if let Some(request) = message.playback.as_ref() {
                 if !request.enabled {
                     if playback.take().is_some() {

@@ -41,6 +41,7 @@ export interface Commands {
   stop_server: { args: NoArgs; result: string };
   get_streaming_status: { args: NoArgs; result: StreamingStatus };
   set_mute_state: { args: { isMuted: boolean }; result: void };
+  set_mic_source: { args: { headset: boolean }; result: void };
   set_playback: { args: { enabled: boolean }; result: void };
   set_spectrum_streaming: { args: { enabled: boolean }; result: void };
   exit_app: { args: NoArgs; result: void };

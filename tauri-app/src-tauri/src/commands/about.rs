@@ -23,7 +23,7 @@ use tauri_plugin_opener::OpenerExt;
 pub fn get_app_version() -> &'static str {
     // MicYou BT: the internal version stays plain semver so the upstream update
     // check still compares correctly; only the shown version gets the build tag.
-    concat!(env!("CARGO_PKG_VERSION"), "-bt5")
+    concat!(env!("CARGO_PKG_VERSION"), "-bt6")
 }
 
 /// Consumes the marker written by the Inno Setup installer. The desktop app

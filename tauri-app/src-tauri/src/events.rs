@@ -76,6 +76,9 @@ impl ServerEvents for TauriEventSink {
     fn plugin_download_progress(&self, progress: DownloadProgress) {
         self.emit("plugin-download-progress", progress);
     }
+    fn mic_source_changed(&self, headset: bool) {
+        self.emit("mic-source-changed", headset);
+    }
     fn playback_changed(&self, status: PlaybackStatus) {
         self.emit("playback-changed", status);
     }

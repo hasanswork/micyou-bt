@@ -19,6 +19,13 @@ message MessageWrapper {
     // Both are unknown to other clients, which skip them.
     PlaybackControl playback = 100;
     PlaybackAudio playbackAudio = 101;
+    MicSource micSource = 102;
+}
+
+// Phone to PC: the microphone now in use. PC to phone: ask the phone to change it.
+message MicSource {
+    // True for the Bluetooth headset's microphone, false for the phone's.
+    bool headset = 1;
 }
 
 // Phone to PC: start or stop sending PC sound. PC to phone: ask the phone to switch it.

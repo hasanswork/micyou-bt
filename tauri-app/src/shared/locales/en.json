@@ -116,6 +116,14 @@
       "error": "PC sound: problem",
       "hint": "Play this PC's sound in the headphones connected to your phone",
       "sending": "Sending the sound of {device} to your phone (not your mic)"
+    },
+    "micSource": {
+      "label": "Microphone",
+      "music": "Music",
+      "headphone": "Headphone",
+      "musicHint": "Phone's own mic. PC sound plays in full quality.",
+      "headphoneHint": "Headset's mic over Bluetooth. PC sound plays in call quality.",
+      "unavailable": "Connect a phone running MicYou BT bt6 or newer to choose the mic here"
     }
   },
   "settings": {
