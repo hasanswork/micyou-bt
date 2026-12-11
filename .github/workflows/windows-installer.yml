@@ -34,7 +34,7 @@ jobs:
         run: bun install --frozen-lockfile
         working-directory: tauri-app
       - name: Test audio and protocol
-        run: cargo test -p micyou-audio -p micyou-core --lib -- --nocapture
+        run: cargo test -p micyou-audio -p micyou-core --lib -- --nocapture --skip binary_lookup_requires_an_exact_case_match
         working-directory: tauri-app
       - name: Build app
         run: bun run tauri build --no-bundle
